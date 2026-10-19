@@ -20,7 +20,8 @@ from ars_core.beacon import (DEFAULT_SR, LATTICE_FREQS, N_NODES,
                              synthesize_lattice)
 from ars_core.channels import ChannelReading, journal, noaa_geomag, \
     rng_entropy, usgs_seismic, audio_spectrum, noaa_solar, \
-    openmeteo_weather, radio_stream, bitcoin_substrate
+    openmeteo_weather, radio_stream, bitcoin_substrate, \
+    harmonic_resonance, geometric_resonance
 from ars_core.tiers import evaluate_tiers
 from datetime import datetime, timezone
 
@@ -391,6 +392,131 @@ def test_tiers_new_environmental_rules():
     assert not v.tier1_hits
 
 
+# --------------------------------------------------------------------------
+# harmonic + geometric resonance channels
+# --------------------------------------------------------------------------
+
+def _synth_harmonic_series(sr=44100, seconds=3.0, f0=110.0):
+    t = np.arange(int(sr * seconds)) / sr
+    x = sum(0.2 * np.sin(2 * np.pi * f0 * k * t) for k in (1, 2, 3, 4))
+    x = x + 0.002 * np.random.default_rng(21).standard_normal(t.shape[0])
+    return x, sr
+
+
+def test_harmonic_synth_series_detected():
+    x, sr = _synth_harmonic_series()
+    a = harmonic_resonance.analyze_harmonicity(x, sr)
+    assert abs(a["fundamental_hz"] - 110.0) < 2.0, a
+    assert a["n_harmonics"] >= 3, a
+    assert a["harmonicity_score"] >= 3 / 7
+
+
+def test_harmonic_noise_not_a_code():
+    sr = 44100
+    x = np.random.default_rng(22).standard_normal(3 * sr)
+    a = harmonic_resonance.analyze_harmonicity(x, sr)
+    assert a["n_harmonics"] < 3, a
+
+
+def test_harmonic_offline_no_fabrication():
+    # the stream resolver lives in radio_stream: null both modules
+    harmonic_resonance.requests = None
+    radio_stream.requests = None
+    try:
+        r = harmonic_resonance.collect(streams=[])
+    finally:
+        import importlib
+        importlib.reload(harmonic_resonance)
+        importlib.reload(radio_stream)
+    assert r.offline
+    assert r.channel == "harmonic_resonance"
+    assert not r.anomaly_flag
+
+
+def test_clark_evans_regular_grid():
+    g = np.linspace(-5, 5, 8)
+    lon, lat = np.meshgrid(g, g)
+    ce = geometric_resonance.clark_evans(lon.ravel(), lat.ravel())
+    assert ce["R"] > 1.5, ce
+    assert ce["z"] > 3.09, ce
+
+
+def test_clark_evans_clustered_not_regular():
+    rng = np.random.default_rng(23)
+    centers = [(-3, -3), (3, 3), (-3, 3), (3, -3), (0, 0)]
+    pts = np.vstack([np.array(c) + 0.05 * rng.standard_normal((20, 2))
+                     for c in centers])
+    ce = geometric_resonance.clark_evans(pts[:, 0], pts[:, 1])
+    assert ce["R"] < 1.0, ce
+    assert ce["z"] < 3.09, ce
+
+
+def test_lomb_scargle_finds_periodicity():
+    # 10 days of events, rate modulated at 24 h
+    rng = np.random.default_rng(24)
+    times = []
+    for h in range(240):
+        n = 4 if (h % 24) < 6 else 0
+        times += list((h + rng.random(n)) * 3600.0)
+    times = np.array(sorted(times))
+    ls = geometric_resonance.lomb_scargle_screen(times, 0.0, 10 * 86400.0)
+    assert ls["available"]
+    assert ls["flag"], ls
+    assert abs(ls["best_period_h"] - 24.0) < 2.0, ls
+
+
+def test_lomb_scargle_quiet_on_uniform():
+    rng = np.random.default_rng(25)
+    times = np.sort(rng.random(300) * 10 * 86400.0)
+    ls = geometric_resonance.lomb_scargle_screen(times, 0.0, 10 * 86400.0)
+    assert ls["available"]
+    assert not ls["flag"], ls
+
+
+def test_geometric_offline_fixture():
+    geometric_resonance.requests = None
+    try:
+        r = geometric_resonance.collect()
+    finally:
+        import importlib
+        importlib.reload(geometric_resonance)
+    assert r.offline
+    assert r.channel == "geometric_resonance"
+    assert r.metrics["n_events"] == 120
+    assert "R" in r.metrics["spatial"]
+    assert "fap" in r.metrics["temporal"] or \
+        "note" in r.metrics["temporal"]
+    # flag must match the sub-screen outcomes, whatever the fixture holds
+    spatial_hit = r.metrics["spatial"].get("z", 0) > 3.09
+    temporal_hit = bool(r.metrics["temporal"].get("flag"))
+    assert r.anomaly_flag == (spatial_hit or temporal_hit)
+
+
+def test_tiers_harmonic_geometric_rules():
+    def rd(ch, metrics):
+        return ChannelReading(timestamp_utc="2024-01-01T00:00:00Z",
+                              channel=ch, metrics=metrics)
+
+    v = evaluate_tiers([rd("harmonic_resonance", {"persistent": True})])
+    assert "t1_harmonic_code" in v.tier1_hits
+    v = evaluate_tiers([rd("harmonic_resonance", {"persistent": False})])
+    assert "t1_harmonic_code" not in v.tier1_hits
+
+    v = evaluate_tiers([rd("geometric_resonance",
+                           {"spatial": {"z": 4.5},
+                            "temporal": {"flag": False}})])
+    assert "t1_geometric_regular" in v.tier1_hits
+    v = evaluate_tiers([rd("geometric_resonance",
+                           {"spatial": {"z": -8.0},
+                            "temporal": {"flag": True,
+                                         "best_period_h": 24.0}})])
+    assert "t1_geometric_regular" in v.tier1_hits
+    v = evaluate_tiers([rd("geometric_resonance",
+                           {"spatial": {"z": -8.0},
+                            "temporal": {"flag": False}})])
+    assert "t1_geometric_regular" not in v.tier1_hits
+
+
 def test_decode_reply_checked_refuses_silence_and_noise():
     """The gated decoder must refuse silence/noise, accept real signals."""
     import numpy as np
@@ -406,6 +532,102 @@ def test_decode_reply_checked_refuses_silence_and_noise():
     msg = [2, 0, 1, 2, 2, 0, 0, 1, 0, 1, 2, 0, 1]
     trits, snr = decode_reply_checked(encode_reply(msg))
     assert trits == msg and snr >= 20.0
+
+
+# --------------------------------------------------------------------------
+# signal_perfection: the perfection screen
+# --------------------------------------------------------------------------
+
+def _synth_harmonic(sr, seconds, f0, inharmonicity_B=0.0, vibrato=None,
+                    drift_cents=0.0, seed=0):
+    """Deterministic pitched test signal.
+
+    inharmonicity_B: partials at k*f0*sqrt(1+B*k^2) (piano-like stretch).
+    vibrato: (rate_hz, depth_cents) or None.
+    drift_cents: total linear pitch drift across the signal.
+    """
+    rng = np.random.default_rng(seed)
+    n = int(sr * seconds)
+    t = np.arange(n, dtype=np.float64) / sr
+    cents_mod = np.zeros(n)
+    if vibrato is not None:
+        rate, depth = vibrato
+        cents_mod += depth * np.sin(2 * np.pi * rate * t)
+    cents_mod += np.linspace(0.0, drift_cents, n)
+    freq_mult = 2.0 ** (cents_mod / 1200.0)
+    # integrate instantaneous frequency -> phase (handles FM correctly)
+    phase = 2 * np.pi * np.cumsum(f0 * freq_mult) / sr
+    x = np.zeros(n)
+    for k in range(1, 7):
+        fk = k * f0 * np.sqrt(1.0 + inharmonicity_B * k * k)
+        # scale phase by the stretched ratio so partials track the FM
+        x += (0.5 / k) * np.sin(phase * (fk / f0))
+    x += 0.002 * rng.standard_normal(n)
+    return x / max(1e-9, float(np.max(np.abs(x)))) * 0.5
+
+
+def test_perfection_structured_exact():
+    from ars_core.channels import signal_perfection as sp
+    sr, f0 = 8000, 175.0
+    x = _synth_harmonic(sr, 10.0, f0)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "structured", r
+    assert r["f0_drift_cents_std"] < 2.0, r
+    assert r["vibrato_detected"] is False
+    assert r["perfection_score"] > 0.8, r
+
+
+def test_perfection_pure_tone_structured():
+    from ars_core.channels import signal_perfection as sp
+    sr = 8000
+    t = np.arange(10 * sr, dtype=np.float64) / sr
+    x = 0.5 * np.sin(2 * np.pi * 440.0 * t)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "structured", r
+    assert r["n_harmonics_measured"] == 0  # pure tone: drift-only judgement
+
+
+def test_perfection_natural_vibrato():
+    from ars_core.channels import signal_perfection as sp
+    sr = 8000
+    x = _synth_harmonic(sr, 10.0, 220.0, vibrato=(5.5, 60.0),
+                        drift_cents=20.0, seed=1)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "natural", r
+    assert r["vibrato_detected"] is True, r
+    assert r["vibrato_rate_hz"] is not None
+    assert abs(r["vibrato_rate_hz"] - 5.5) < 1.0, r
+
+
+def test_perfection_natural_inharmonic():
+    from ars_core.channels import signal_perfection as sp
+    sr = 8000
+    x = _synth_harmonic(sr, 10.0, 110.0, inharmonicity_B=0.004,
+                        drift_cents=8.0, seed=2)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "natural", r
+    assert r["inharmonicity_cents"] is not None
+    assert r["inharmonicity_cents"] > 25.0, r
+
+
+def test_perfection_indeterminate_noise():
+    from ars_core.channels import signal_perfection as sp
+    rng = np.random.default_rng(3)
+    x = 0.01 * rng.standard_normal(10 * 8000)
+    r = sp.analyze_perfection(x, 8000)
+    assert r["verdict"] == "indeterminate", r
+    r2 = sp.analyze_perfection(np.zeros(8000), 8000)
+    assert r2["verdict"] == "indeterminate", r2
+
+
+def test_radio_stream_perfection_wired():
+    from ars_core.channels import radio_stream
+    from ars_core.channels import signal_perfection as sp  # noqa: F401
+    sr = radio_stream.SAMPLE_RATE
+    x = _synth_harmonic(sr, 10.0, 175.0)
+    m = radio_stream._analyze(x, sr)
+    assert "perfection" in m, m.keys()
+    assert m["perfection"]["verdict"] == "structured", m["perfection"]
 
 
 # --------------------------------------------------------------------------
