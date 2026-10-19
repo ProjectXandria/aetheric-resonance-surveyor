@@ -11,6 +11,11 @@ A spike flag means "a narrowband spectral spike was present in the
 captured public broadcast at a watched frequency" -- a screening
 statement about the captured audio, nothing more.
 
+The perfection screen (``signal_perfection``) additionally scores whether
+any stable pitched content is too machine-precise to be a human
+performance. A "structured" verdict proves machinery (synth, test gear),
+never contact; it is a descriptor, not a Tier-1 criterion.
+
 Offline behaviour: if no stream can be captured (network down, ffmpeg
 missing, all sources dead), the channel marks the reading
 ``offline=True`` and reports which sources were attempted.
@@ -28,6 +33,7 @@ import numpy as np
 
 from . import ChannelReading, utc_now_iso
 from .audio_spectrum import DEFAULT_NULL_FREQS, detect_spikes, fft_spectrum
+from .signal_perfection import analyze_perfection
 
 try:
     import requests
@@ -104,6 +110,7 @@ def _analyze(samples: np.ndarray, sr: int) -> dict[str, Any]:
     power = spec ** 2 + 1e-18
     flatness = float(np.exp(np.mean(np.log(power))) / np.mean(power))
     spikes = detect_spikes(samples, sr, DEFAULT_NULL_FREQS)
+    perfection = analyze_perfection(samples, sr)
     return {
         "captured_seconds": round(samples.shape[0] / float(sr), 3),
         "sample_rate": sr,
@@ -112,6 +119,7 @@ def _analyze(samples: np.ndarray, sr: int) -> dict[str, Any]:
         "spectral_flatness": round(flatness, 4),
         "spikes": spikes,
         "null_freqs_hz": list(DEFAULT_NULL_FREQS),
+        "perfection": perfection,
     }
 
 
@@ -143,6 +151,9 @@ def collect(streams: Optional[list[tuple[str, str]]] = None,
         notes = ("spikes>6dB at " + ", ".join(f"{s['freq_hz']:.0f} Hz"
                                              for s in spikes)) if spikes \
             else f"no spectral flags in {seconds:.0f}s capture"
+        if metrics["perfection"].get("verdict") == "structured":
+            notes += ("; perfection=structured "
+                      f"(score {metrics['perfection']['perfection_score']})")
         return ChannelReading(
             timestamp_utc=utc_now_iso(), channel=CHANNEL,
             metrics=metrics, anomaly_flag=flag, notes=notes,
@@ -168,6 +179,9 @@ def collect(streams: Optional[list[tuple[str, str]]] = None,
         notes = ("spikes>6dB at " + ", ".join(f"{s['freq_hz']:.0f} Hz"
                                              for s in spikes)) if spikes \
             else f"no spectral flags in {seconds:.0f}s capture"
+        if metrics["perfection"].get("verdict") == "structured":
+            notes += ("; perfection=structured "
+                      f"(score {metrics['perfection']['perfection_score']})")
         return ChannelReading(
             timestamp_utc=utc_now_iso(), channel=CHANNEL,
             metrics=metrics, anomaly_flag=flag, notes=notes,

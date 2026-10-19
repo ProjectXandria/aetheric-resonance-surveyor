@@ -535,6 +535,102 @@ def test_decode_reply_checked_refuses_silence_and_noise():
 
 
 # --------------------------------------------------------------------------
+# signal_perfection: the perfection screen
+# --------------------------------------------------------------------------
+
+def _synth_harmonic(sr, seconds, f0, inharmonicity_B=0.0, vibrato=None,
+                    drift_cents=0.0, seed=0):
+    """Deterministic pitched test signal.
+
+    inharmonicity_B: partials at k*f0*sqrt(1+B*k^2) (piano-like stretch).
+    vibrato: (rate_hz, depth_cents) or None.
+    drift_cents: total linear pitch drift across the signal.
+    """
+    rng = np.random.default_rng(seed)
+    n = int(sr * seconds)
+    t = np.arange(n, dtype=np.float64) / sr
+    cents_mod = np.zeros(n)
+    if vibrato is not None:
+        rate, depth = vibrato
+        cents_mod += depth * np.sin(2 * np.pi * rate * t)
+    cents_mod += np.linspace(0.0, drift_cents, n)
+    freq_mult = 2.0 ** (cents_mod / 1200.0)
+    # integrate instantaneous frequency -> phase (handles FM correctly)
+    phase = 2 * np.pi * np.cumsum(f0 * freq_mult) / sr
+    x = np.zeros(n)
+    for k in range(1, 7):
+        fk = k * f0 * np.sqrt(1.0 + inharmonicity_B * k * k)
+        # scale phase by the stretched ratio so partials track the FM
+        x += (0.5 / k) * np.sin(phase * (fk / f0))
+    x += 0.002 * rng.standard_normal(n)
+    return x / max(1e-9, float(np.max(np.abs(x)))) * 0.5
+
+
+def test_perfection_structured_exact():
+    from ars_core.channels import signal_perfection as sp
+    sr, f0 = 8000, 175.0
+    x = _synth_harmonic(sr, 10.0, f0)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "structured", r
+    assert r["f0_drift_cents_std"] < 2.0, r
+    assert r["vibrato_detected"] is False
+    assert r["perfection_score"] > 0.8, r
+
+
+def test_perfection_pure_tone_structured():
+    from ars_core.channels import signal_perfection as sp
+    sr = 8000
+    t = np.arange(10 * sr, dtype=np.float64) / sr
+    x = 0.5 * np.sin(2 * np.pi * 440.0 * t)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "structured", r
+    assert r["n_harmonics_measured"] == 0  # pure tone: drift-only judgement
+
+
+def test_perfection_natural_vibrato():
+    from ars_core.channels import signal_perfection as sp
+    sr = 8000
+    x = _synth_harmonic(sr, 10.0, 220.0, vibrato=(5.5, 60.0),
+                        drift_cents=20.0, seed=1)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "natural", r
+    assert r["vibrato_detected"] is True, r
+    assert r["vibrato_rate_hz"] is not None
+    assert abs(r["vibrato_rate_hz"] - 5.5) < 1.0, r
+
+
+def test_perfection_natural_inharmonic():
+    from ars_core.channels import signal_perfection as sp
+    sr = 8000
+    x = _synth_harmonic(sr, 10.0, 110.0, inharmonicity_B=0.004,
+                        drift_cents=8.0, seed=2)
+    r = sp.analyze_perfection(x, sr)
+    assert r["verdict"] == "natural", r
+    assert r["inharmonicity_cents"] is not None
+    assert r["inharmonicity_cents"] > 25.0, r
+
+
+def test_perfection_indeterminate_noise():
+    from ars_core.channels import signal_perfection as sp
+    rng = np.random.default_rng(3)
+    x = 0.01 * rng.standard_normal(10 * 8000)
+    r = sp.analyze_perfection(x, 8000)
+    assert r["verdict"] == "indeterminate", r
+    r2 = sp.analyze_perfection(np.zeros(8000), 8000)
+    assert r2["verdict"] == "indeterminate", r2
+
+
+def test_radio_stream_perfection_wired():
+    from ars_core.channels import radio_stream
+    from ars_core.channels import signal_perfection as sp  # noqa: F401
+    sr = radio_stream.SAMPLE_RATE
+    x = _synth_harmonic(sr, 10.0, 175.0)
+    m = radio_stream._analyze(x, sr)
+    assert "perfection" in m, m.keys()
+    assert m["perfection"]["verdict"] == "structured", m["perfection"]
+
+
+# --------------------------------------------------------------------------
 # plain-python runner (kept last so every test_ above is collected)
 # --------------------------------------------------------------------------
 

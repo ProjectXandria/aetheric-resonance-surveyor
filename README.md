@@ -61,6 +61,14 @@ hash-chained pre-commitment journal, and can transmit/receive the OMEGA
     30 days (flags lattice-like regularity, the direction nature does not
     produce — quakes naturally cluster) plus Lomb-Scargle periodicity of
     the hourly event rate (2 h–15 d).
+13. **Perfection screen (radio channel)** — every public-radio capture is
+    scored for machine precision: f0 drift in cents, 4–8 Hz vibrato
+    detection (with an amplitude gate so tracker wobble never counts),
+    and partial inharmonicity. Verdicts: `natural` (human/natural
+    imperfection markers), `structured` (machine-precise — proves a
+    synthesizer, never contact), `indeterminate` (no stable pitch to
+    judge). A descriptor, not a Tier-1 criterion; it tells a null-spike's
+    *character*, so music stops being an unattributed guess.
 
 ## The beacon
 
