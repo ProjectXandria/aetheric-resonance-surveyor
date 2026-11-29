@@ -421,16 +421,23 @@ class _FakeResp:
 
 def test_live_rng_mocked_pulse_wiring():
     # mocked-source wiring test: NIST pulse, no network
+    import datetime
     from unittest import mock
 
     from ars_core.channels import live_rng
+    # fresh relative to the run: the staleness gate judges the
+    # timestamp, so a fixed calendar date would go stale.
+    fresh_ts = (datetime.datetime.now(datetime.timezone.utc)
+                - datetime.timedelta(seconds=60)).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ")
     pulse = {"n_bits": 512, "ones_fraction": 0.5, "z": 0.12,
              "source": "nist-beacon", "pulse_id": 123456,
-             "timestamp": "2026-11-29T00:00:00Z"}
+             "timestamp": fresh_ts}
     with mock.patch.object(live_rng, "_nist", return_value=pulse):
         r = live_rng.collect()
     assert r.channel == "live_rng" and r.offline is False
     assert r.metrics["source"] == "nist-beacon"
+    assert r.metrics["stale"] is False
     assert "NOT the GCP network" in r.notes
     # both sources down: honest offline, no fabricated pulse
     with mock.patch.object(live_rng, "_nist",
@@ -440,6 +447,60 @@ def test_live_rng_mocked_pulse_wiring():
         r = live_rng.collect()
     assert r.offline is True and r.anomaly_flag is False
     assert "no fabrication" in r.notes
+
+
+def test_live_rng_stale_nist_falls_back_to_drand():
+    # staleness gate: a NIST pulse older than the bound is excluded
+    # and the drand fallback engages; if drand is stale too the
+    # reading reports honestly offline/stale -- no network.
+    import datetime
+    from unittest import mock
+
+    from ars_core.channels import live_rng
+
+    def _iso(dt):
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    stale_ts = _iso(now - datetime.timedelta(days=3))
+    fresh_ts = _iso(now - datetime.timedelta(seconds=60))
+    stale_nist = {"n_bits": 512, "ones_fraction": 0.5, "z": 0.12,
+                  "source": "nist-beacon", "pulse_id": 999,
+                  "timestamp": stale_ts}
+    fresh_drand = {"n_bits": 512, "ones_fraction": 0.5, "z": -0.3,
+                   "source": "drand", "pulse_id": 6684221,
+                   "timestamp": fresh_ts}
+    # stale NIST + fresh drand: fallback engages, reading is live
+    # via drand and the stale NIST is never presented as fresh
+    with mock.patch.object(live_rng, "_nist",
+                           return_value=stale_nist), \
+         mock.patch.object(live_rng, "_drand",
+                           return_value=fresh_drand):
+        r = live_rng.collect()
+    assert r.offline is False
+    assert r.metrics["source"] == "drand"
+    assert r.metrics["stale"] is False
+    assert "fell back to drand" in r.notes
+    # both stale: honest offline, no fabricated pulse
+    stale_drand = dict(fresh_drand, timestamp=stale_ts)
+    with mock.patch.object(live_rng, "_nist",
+                           return_value=stale_nist), \
+         mock.patch.object(live_rng, "_drand",
+                           return_value=stale_drand):
+        r = live_rng.collect()
+    assert r.offline is True and r.anomaly_flag is False
+    assert "no fabrication" in r.notes
+    assert r.metrics["stale"] is True
+    assert any("stale" in e for e in r.metrics["errors"])
+    # NIST pulse with no timestamp at all: stale by the same rule
+    # (freshness must be proven, not assumed)
+    no_ts_nist = dict(stale_nist, timestamp=None)
+    with mock.patch.object(live_rng, "_nist",
+                           return_value=no_ts_nist), \
+         mock.patch.object(live_rng, "_drand",
+                           return_value=fresh_drand):
+        r = live_rng.collect()
+    assert r.offline is False and r.metrics["source"] == "drand"
 
 
 def test_ligo_mocked_catalog_wiring():
