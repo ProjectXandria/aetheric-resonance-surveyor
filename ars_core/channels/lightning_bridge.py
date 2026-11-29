@@ -21,9 +21,22 @@ with real probes from this sandbox on 2026-11-29:
   (handshake returns HTTP 200 HTML instead of a 101 upgrade, confirmed
   with websocket-client; the proxy's cert is not valid for that host),
   and ``data.blitzortung.org`` serves only an HTML portal page -- no
-  public numeric HTTP feed there. The external bridge repo
-  (~/workspace/ars-lightning-bridge) remains PREPARED, NOT DEPLOYED
-  (needs the owner's word to create the repo + push).
+  public numeric HTTP feed there.
+
+LONG-TERM ROUTE DECISION (2026-11-29, finish-all step 2): the XHR
+long-poll above is the ADOPTED long-term route -- live-verified in
+three survey passes (100, 95, 95 unique flashes), global coverage,
+free/keyless/stdlib-only, zero new machinery. Rejected alternatives:
+(a) deploy the bridge repo -- same Blitzortung data, but adds a public
+repo + ~1100 Actions min/mo and its strike parser was never verified
+against the live socket; the bridge remains PREPARED, NOT DEPLOYED as
+an OPTIONAL FALLBACK path only (``ARS_LIGHTNING_BRIDGE_URL`` /
+``collect(bridge_url=...)``). (b) NOAA GOES GLM -- public-domain and
+its S3 index answers HTTP 200, but Americas-only and needs a netCDF
+reader + S3 listing logic (new dependency, new machinery) for a subset
+of the globe. The XHR route's known fragility (undocumented endpoint)
+is handled by reporting offline with a named reason and fabricating
+nothing, so a break is visible, not silent.
 
 HONEST LIMITS, read before trusting the count:
 
@@ -267,11 +280,12 @@ def collect(bridge_url: Optional[str] = None,
 
     With a bridge URL (argument, ``ARS_LIGHTNING_BRIDGE_URL`` env, or
     the ``BRIDGE_URL`` module constant) the deployed-bridge snapshot
-    path is used -- that remains the sanctioned long-term source.
+    path is used -- that remains available as an optional fallback.
     Otherwise the LightningMaps.org XHR feed is polled (free, keyless,
     plain HTTPS; see module docstring for its sampled-feed limits and
-    terms). Offline with a named reason whenever the source is
-    unreachable; never stale or fabricated strikes.
+    terms). The XHR feed is the adopted long-term route (step 2
+    decision, 2026-11-29). Offline with a named reason whenever the
+    source is unreachable; never stale or fabricated strikes.
     """
     url = bridge_url if bridge_url is not None else (
         os.environ.get("ARS_LIGHTNING_BRIDGE_URL") or BRIDGE_URL)

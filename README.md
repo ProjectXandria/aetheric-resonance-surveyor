@@ -69,6 +69,15 @@ hash-chained pre-commitment journal, and can transmit/receive the OMEGA
     synthesizer, never contact), `indeterminate` (no stable pitch to
     judge). A descriptor, not a Tier-1 criterion; it tells a null-spike's
     *character*, so music stops being an unattributed guess.
+14. **Lightning (Blitzortung)** — live global flash count via the
+    LightningMaps.org XHR long-poll (free, keyless, plain HTTPS; the
+    adopted long-term route, decided 2026-11-29 — see
+    `ars_core/channels/lightning_bridge.py`). Sampled feed, payload-capped:
+    a relative activity index, not a global census. Aggregates only, never
+    the strike list, non-commercial internal research use. The prepared
+    bridge repo (`ars-lightning-bridge`, hourly Actions collector) remains
+    an optional fallback, not deployed; GOES GLM was rejected as the route
+    (Americas-only, needs a netCDF reader).
 
 ## The beacon
 
