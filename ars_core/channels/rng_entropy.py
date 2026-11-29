@@ -19,6 +19,12 @@ import os
 from . import ChannelReading, utc_now_iso
 
 CHANNEL = "rng_entropy"
+# What this channel measures, stated where the reading surfaces: bytes
+# drawn on THIS machine (os.urandom, /dev/hwrng if present). It is NOT
+# the Global Consciousness Project network, NOT a network feed of any
+# kind, and must never be described as one.
+SOURCE_LABEL = ("local-machine entropy (os.urandom, /dev/hwrng if present); "
+                "NOT the GCP network, NOT a network feed")
 DEFAULT_N_BYTES = 100_000
 CHI2_P_THRESHOLD = 0.001  # pre-registered Tier-2 criterion
 SERIAL_P_THRESHOLD = 0.001
@@ -115,10 +121,10 @@ def collect(n_bytes: int = DEFAULT_N_BYTES) -> ChannelReading:
     return ChannelReading(
         timestamp_utc=utc_now_iso(),
         channel=CHANNEL,
-        metrics=sources,
+        metrics={"source": SOURCE_LABEL, **sources},
         anomaly_flag=flag,
-        notes="; ".join(notes) if notes else
+        notes="local-machine entropy: " + ("; ".join(notes) if notes else
         "screening statistics within expected range (a pass says nothing "
-        "about anomalous influence; see module docstring)",
+        "about anomalous influence; see module docstring)"),
         offline=False,
     )

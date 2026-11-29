@@ -1,0 +1,110 @@
+{
+ "type": "FeatureCollection",
+ "time_tag": "2026-11-14T01:45:00Z",
+ "product": "glotec_icao",
+ "cadence": "10min",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -177.5,
+     -88.75
+    ]
+   },
+   "properties": {
+    "tec": 9.64761376467438,
+    "anomaly": 0.6370146373885408,
+    "hmF2": 309.22266441750867,
+    "NmF2": 294375339912.49756,
+    "quality_flag": 0
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -172.5,
+     -88.75
+    ]
+   },
+   "properties": {
+    "tec": 9.640540590038215,
+    "anomaly": 0.6827757002457346,
+    "hmF2": 309.3790513312194,
+    "NmF2": 294229358820.62305,
+    "quality_flag": 0
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -167.5,
+     -88.75
+    ]
+   },
+   "properties": {
+    "tec": 9.600220973250774,
+    "anomaly": 0.6579329687673408,
+    "hmF2": 309.5521957438869,
+    "NmF2": 293362737205.03516,
+    "quality_flag": 0
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -162.5,
+     -88.75
+    ]
+   },
+   "properties": {
+    "tec": 9.501017966691403,
+    "anomaly": 0.5407858070232621,
+    "hmF2": 309.75312794978754,
+    "NmF2": 291328238861.084,
+    "quality_flag": 0
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -157.5,
+     -88.75
+    ]
+   },
+   "properties": {
+    "tec": 9.455801796041095,
+    "anomaly": 0.4690851458513787,
+    "hmF2": 309.9675742395413,
+    "NmF2": 289900717540.27,
+    "quality_flag": 0
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -152.5,
+     -88.75
+    ]
+   },
+   "properties": {
+    "tec": 9.369311539474445,
+    "anomaly": 0.38637178666877325,
+    "hmF2": 310.1629276323359,
+    "NmF2": 288605495317.2285,
+    "quality_flag": 0
+   }
+  }
+ ]
+}

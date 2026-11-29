@@ -165,7 +165,14 @@ def capture_mic(seconds: float = 5.0, sr: int = 44100) -> tuple[np.ndarray, int]
 
 def collect(wav_path: Optional[str] = None,
             null_freqs: Sequence[float] = DEFAULT_NULL_FREQS) -> ChannelReading:
-    """Analyze a WAV file (or synthesized tone when omitted). Offline-safe."""
+    """Analyze a WAV file (or synthesized tone when omitted). Offline-safe.
+
+    With no WAV supplied the input is the deterministic 440 Hz test tone,
+    NOT live audio: the reading is labelled synthetic (``metrics["source"]``
+    and ``metrics["synthetic"]``) and reported ``offline=True``, so it can
+    never be mistaken for a live measurement downstream.
+    """
+    synthetic = wav_path is None
     source = "synthetic_test_tone"
     if wav_path:
         samples, sr = load_wav(wav_path)
@@ -185,11 +192,15 @@ def collect(wav_path: Optional[str] = None,
             "spikes>6dB at " + ", ".join(f"{s['freq_hz']:.0f} Hz" for s in spikes))
     if coherent.get("detected"):
         notes_parts.append("coherent 13.00 Hz tone within drift tolerance")
+    notes = "; ".join(notes_parts) if notes_parts else "no spectral flags"
+    if synthetic:
+        notes = ("SYNTHETIC 440 Hz test tone (no live audio input); " + notes)
     return ChannelReading(
         timestamp_utc=utc_now_iso(),
         channel=CHANNEL,
         metrics={
             "source": source,
+            "synthetic": synthetic,
             "sample_rate": sr,
             "duration_s": round(samples.shape[0] / float(sr), 3),
             "lattice_goertzel_power": {str(k): v for k, v in lattice.items()},
@@ -198,6 +209,6 @@ def collect(wav_path: Optional[str] = None,
             "coherent_13hz": coherent,
         },
         anomaly_flag=flag,
-        notes="; ".join(notes_parts) if notes_parts else "no spectral flags",
-        offline=False,
+        notes=notes,
+        offline=synthetic,
     )

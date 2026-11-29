@@ -1,0 +1,2 @@
+{"ts": "2026-10-20T08:48:38Z", "kind": "null_spike", "freqs_hz": [280, 420], "perfection_verdict": "indeterminate", "stream_name": "Radio Swiss Jazz", "now_playing": "Radio Swiss Jazz - www.radioswissjazz.ch", "provenance": "broadcaster_declared"}
+{"ts": "2026-10-20T08:49:22Z", "kind": "harmonic_stack", "f0_hz": 82.6, "n_harmonics": 4, "persistent": false, "stream_name": "Radio Swiss Jazz", "now_playing": "Oscar Peterson & Harry \"Sweets\" Edison & Eddie \"Cleanhead\" Vinson - Broadway", "provenance": "broadcaster_declared"}

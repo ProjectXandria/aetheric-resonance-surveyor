@@ -1,0 +1,13 @@
+{
+  "image_sha256": "d7f4586f173f8a96",
+  "data_edge_x": 1239,
+  "n_data_columns": 1181,
+  "band_7_83_hz_recent": 0.269,
+  "band_7_83_hz_p90_72h": 0.533,
+  "band_7_83_hz_median_72h": 0.359,
+  "band_14_1_hz_recent": 0.186,
+  "band_20_3_hz_recent": 0.144,
+  "band_26_4_hz_recent": 0.128,
+  "elf_recent_mean": 0.115,
+  "note": "Second real frame, fetched 2026-11-14 03:53 UTC (edge maps to ~03:55 UTC Tomsk-local 10:55). Recent 30 min quieter than the 03:32 frame (7.83 Hz 0.462 -> 0.269); 72 h p90/median identical, as expected for a 21-min advance."
+}

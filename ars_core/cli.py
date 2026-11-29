@@ -24,9 +24,25 @@ from .beacon import (DEFAULT_SR, decode_reply, decode_reply_checked, detect_latt
 from .channels import ChannelReading, journal as journal_ch
 from .channels import usgs_seismic, noaa_geomag, rng_entropy, audio_spectrum
 from .channels import noaa_solar, openmeteo_weather, radio_stream
-from .channels import bitcoin_substrate
+from .channels import bitcoin_substrate, harmonic_resonance
+from .channels import geometric_resonance
+from .channels import intermagnet
+from .channels import nmdb_oulu, kyoto_dst, glotec, drap
+from .channels import rtsw_mag, ace_swepam
+from .channels import tomsk_schumann, cumiana_vlf, cumiana_geophone
+from .channels import live_rng, ligo_gwosc, icecube_alerts
+from .channels import internet_backbone, modis_ndvi, market_substrate
+from .channels import bgs_telluric, ibm_quantum, ncei_weather
+from .channels import telluric_proxy, lightning_bridge
 from .alpha142 import evaluate
+from .correlation import format_report as format_correlation_report
+from .correlation import run as run_correlation
+from .glyphs import format_glyphic_report, glyphs_for_pass
+from .metrics_archive import append_readings, read_passes
 from .tiers import evaluate_tiers
+from .transients import (DEFAULT_REGISTRY_PATH, append_transients,
+                         extract_transients, find_recurrences, format_pattern,
+                         read_archive_history, read_registry)
 
 
 # --------------------------------------------------------------------------
@@ -67,6 +83,164 @@ def _run_channels_once(simulate: bool) -> list[ChannelReading]:
             metrics={"stream_name": "simulated", "spikes": [],
                      "captured_seconds": 0.0},
             anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="harmonic_resonance",
+            metrics={"persistent": False,
+                     "capture_1": {"fundamental_hz": 110.0, "n_harmonics": 2},
+                     "capture_2": {"fundamental_hz": 110.0, "n_harmonics": 2}},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="geometric_resonance",
+            metrics={"n_events": 120,
+                     "spatial": {"R": 0.62, "z": -8.1},
+                     "temporal": {"fap": 0.4, "flag": False}},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="intermagnet",
+            metrics={"station": "BOU", "n_rows": 60,
+                     "f_latest_nt": 51000.0, "f_mean_nt": 51000.0,
+                     "f_std_nt": 5.0, "f_range_nt": 20.0},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="intermagnet_ngk",
+            metrics={"station": "NGK", "n_rows": 60,
+                     "f_latest_nt": 49800.0, "f_mean_nt": 49800.0,
+                     "f_std_nt": 5.0, "f_range_nt": 20.0},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="nmdb_oulu",
+            metrics={"station": "OULU", "n_rows": 1440,
+                     "latest_counts_per_s": 102.0,
+                     "mean_24h_counts_per_s": 102.0,
+                     "z_last_hour_vs_24h": 0.1},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="kyoto_dst",
+            metrics={"latest_dst_nt": -10.0, "dst_min_month_nt": -48.0,
+                     "n_hours": 300, "kind": "RR", "provisional": True},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="glotec",
+            metrics={"n_points": 5184, "tec_median_tecu": 17.0,
+                     "anomaly_max_abs_tecu": 37.0},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="drap",
+            metrics={"n_lat_rows": 90, "n_cells": 8100,
+                     "max_haf_mhz": 4.9, "mean_haf_mhz": 0.5},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="rtsw_mag",
+            metrics={"bt_nt": 4.75, "bz_gsm_nt": 0.79,
+                     "bz_gsm_mean_last3_nt": 0.5},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="ace_swepam",
+            metrics={"speed_kms": 397.0, "density_cm3": 4.08,
+                     "temperature_k": 51171.0},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="tomsk_schumann",
+            metrics={"band_7_83_hz_recent": 0.46,
+                     "band_7_83_hz_p90_72h": 0.53,
+                     "band_7_83_hz_median_72h": 0.36,
+                     "data_edge_x": 1231, "n_data_columns": 1173},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="cumiana_vlf",
+            metrics={"vlf_low_band_recent_db": -91.3,
+                     "vlf_low_band_p90_db": -88.0,
+                     "vlf_low_band_median_db": -90.2,
+                     "vlf_3_10khz_recent_db": -96.1, "data_edge_x": 698},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="cumiana_geophone",
+            metrics={"top_strip_mean_db": -80.0, "top_strip_p90_db": -52.0,
+                     "top_strip_frac_above_minus70_db": 0.18,
+                     "strips_median_db": -80.0, "strips_p90_db": -78.0,
+                     "n_strips": 17},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="live_rng",
+            metrics={"source": "simulated", "n_bits": 512,
+                     "ones_fraction": 0.5, "z": 0.0},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="ligo_gwosc",
+            metrics={"event_count": 90, "latest_event": "GW190521_074359",
+                     "latest_gps": 1242442967.0,
+                     "catalog_url": "simulated"},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="icecube_alerts",
+            metrics={"latest_event_id": "simulated", "latest_type": "BRONZE",
+                     "latest_utc": "2026-10-20T03:58:53Z",
+                     "days_since_latest": 10.0},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="internet_backbone",
+            metrics={"reference": "8.8.8.8", "prefix": "8.8.8.0/24",
+                     "asns": [15169], "nr_routes": 1, "paths_seen": 1,
+                     "median_path_len": 3,
+                     "latency_source": "simulated",
+                     "latency_avg_rtt_ms": 14.0, "latency_loss_pct": 0.0,
+                     "latency_n_probes": 3},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="modis_ndvi",
+            metrics={"ndvi_mean": 0.55, "max_lag_days": 46,
+                     "points": [{"name": "amazon", "ndvi": 0.82,
+                                 "composite_date": "2026-10-16",
+                                 "lag_days": 46}]},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="market_substrate",
+            metrics={"spx_price": 7500.0, "spx_change_pct": 0.1,
+                     "vix": 18.0, "vix_change_pct": 0.0,
+                     "source": "simulated"},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="bgs_telluric",
+            metrics={"ex_mv_per_km": None, "ey_mv_per_km": None,
+                     "stations": ["eskdalemuir", "lerwick", "hartland"],
+                     "sensorthings_electric_datastreams": 0,
+                     "error": "no public numeric BGS geo-electric feed"},
+            anomaly_flag=False,
+            notes="simulated -- no public numeric BGS geo-electric "
+                  "feed exists; BGS publishes plots only",
+            offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="ibm_quantum",
+            metrics={"backends": [], "n_backends": 0,
+                     "error": "requires IBM Quantum API token — "
+                              "not provided"},
+            anomaly_flag=False,
+            notes="simulated -- requires IBM Quantum API token — "
+                  "not provided",
+            offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="ncei_weather",
+            metrics={"dataset": "global-hourly", "n_stations": 3,
+                     "temp_c_mean": 12.0},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="telluric_proxy",
+            metrics={"derived_from": "BGS HAPI best-avail",
+                     "window": "simulated", "n_samples": 60,
+                     "max_abs_dF_dt_nT_per_min": 3.5,
+                     "mean_abs_dF_dt_nT_per_min": 1.2},
+            anomaly_flag=False,
+            notes="simulated DERIVED dF/dt from BOU magnetometer -- "
+                  "NOT a direct telluric measurement",
+            offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="lightning_bridge",
+            metrics={"source": "simulated",
+                     "error": "simulated -- no live feed in simulate mode"},
+            anomaly_flag=False,
+            notes="simulated -- LightningMaps XHR not polled in "
+                  "simulate mode; no strikes claimed",
+            offline=True))
     else:
         readings.append(usgs_seismic.collect())
         readings.append(noaa_geomag.collect())
@@ -74,6 +248,63 @@ def _run_channels_once(simulate: bool) -> list[ChannelReading]:
         readings.append(openmeteo_weather.collect())
         readings.append(bitcoin_substrate.collect())
         readings.append(radio_stream.collect())
+        readings.append(harmonic_resonance.collect())
+        readings.append(geometric_resonance.collect())
+        readings.append(intermagnet.collect())
+        readings.append(intermagnet.collect(station="NGK"))
+        readings.append(nmdb_oulu.collect())
+        readings.append(kyoto_dst.collect())
+        readings.append(glotec.collect())
+        readings.append(drap.collect())
+        readings.append(rtsw_mag.collect())
+        readings.append(ace_swepam.collect())
+        readings.append(tomsk_schumann.collect())
+        readings.append(cumiana_vlf.collect())
+        readings.append(cumiana_geophone.collect())
+        readings.append(ligo_gwosc.collect())
+        readings.append(icecube_alerts.collect())
+        readings.append(internet_backbone.collect())
+        readings.append(modis_ndvi.collect())
+        # STEP 3: market_substrate wired in. Feeds readings/transients/
+        # journal only -- no tier rule references it (see tiers.py).
+        # On live-fetch failure it reports offline=True with stale-marked
+        # cached values, never stale data as live (see module docstring).
+        readings.append(market_substrate.collect())
+        # STEP 4: bgs_telluric, ibm_quantum, ncei_weather wired in.
+        # bgs_telluric probes the verified public BGS surfaces and
+        # reports offline until BGS publishes a numeric geo-electric
+        # feed (see module docstring -- blocker, not a failure).
+        # ibm_quantum is offline without an IBM Quantum API token
+        # (env IBM_QUANTUM_TOKEN / QISKIT_IBM_TOKEN, never hardcoded).
+        # ncei_weather sits BESIDE openmeteo_weather, it does not
+        # replace it. None of the three feeds any tier rule.
+        readings.append(bgs_telluric.collect())
+        readings.append(ibm_quantum.collect())
+        readings.append(ncei_weather.collect())
+        # STEP 4 (optional, trivial): telluric_proxy wired as what it
+        # is -- a DERIVED dF/dt channel from the BOU magnetometer
+        # series, labelled derived/magnetometer-derived everywhere.
+        # It is NOT a telluric measurement (see module docstring).
+        readings.append(telluric_proxy.collect())
+        # DECISION (Step 2): live_rng sits BESIDE rng_entropy, it does not
+        # replace it. rng_entropy stays the local-machine measurement
+        # (os.urandom chi-square, labelled LOCAL); live_rng is the
+        # live-network randomness substitute (NIST Beacon, drand
+        # fallback) -- NOT the GCP network, which has no live endpoint
+        # (see live_rng module docstring). On live-source failure it
+        # reports offline=True, never stale/fixture data as live.
+        readings.append(live_rng.collect())
+        # STEP 5: lightning_bridge wired in. Default source is the free
+        # keyless LightningMaps.org XHR feed (Blitzortung strikes over
+        # plain HTTPS; the sandbox proxy blocks the Blitzortung
+        # websocket, and the bridge repo is still undeployed). Sampled
+        # feed, payload-capped -- a relative activity index, NOT a
+        # global census; aggregates only, never the strike list (see
+        # module docstring for limits + terms). With
+        # ARS_LIGHTNING_BRIDGE_URL set, the bridge snapshot path is
+        # used instead. Feeds no tier rule (see correlation.py: no
+        # scalar for lightning_bridge, same reason as icecube).
+        readings.append(lightning_bridge.collect())
     readings.append(rng_entropy.collect(n_bytes=20_000))
     readings.append(audio_spectrum.collect())
     return readings
@@ -87,6 +318,23 @@ def _print_table(readings: Sequence[ChannelReading]) -> None:
               f"{str(r.offline):<7} {r.notes[:48]}")
 
 
+def _readings_from_archive_pass(pass_dict: dict) -> list[ChannelReading]:
+    """Rebuild ChannelReadings from one archived pass (for the glyph
+    trend comparison: the previous pass is the only honest "before"
+    for Ascendant Flame). Archive records carry offline flags, so
+    the glyph guard can tell a live previous reading from a stale
+    one. Simulated readings never enter the archive, so a rebuilt
+    pass is always a real past pass."""
+    out = []
+    for ch, rec in pass_dict["readings"].items():
+        out.append(ChannelReading(
+            timestamp_utc=rec.get("timestamp_utc", ""),
+            channel=ch, metrics=rec.get("metrics") or {},
+            anomaly_flag=bool(rec.get("anomaly_flag")),
+            notes="", offline=bool(rec.get("offline"))))
+    return out
+
+
 def cmd_survey(args: argparse.Namespace) -> int:
     journal_path = args.journal
     iterations = 1
@@ -94,6 +342,7 @@ def cmd_survey(args: argparse.Namespace) -> int:
     if args.minutes:
         interval = 60.0 * args.minutes / max(1, args.loops)
         iterations = max(1, args.loops)
+    prev_iter_readings: Optional[list[ChannelReading]] = None
     for i in range(iterations):
         readings = _run_channels_once(args.simulate)
         print(f"--- survey pass {i + 1}/{iterations} ---")
@@ -105,6 +354,65 @@ def cmd_survey(args: argparse.Namespace) -> int:
                 f"{r.channel} flag={r.anomaly_flag}" for r in readings),
             path=journal_path, tag="survey")
         print(f"journal entry {entry['hash'][:12]}... committed")
+        if not args.simulate:
+            # keep the structured transients the tier gates discard;
+            # simulated readings never enter the registry
+            found = extract_transients(readings)
+            added = append_transients(found)
+            registry = read_registry()
+            # History from the metrics archive: the registry is rotated,
+            # so a pattern's "first-time" verdict must be checked against
+            # the archive or a standing shape reads as new (2026-11-29:
+            # Bb1 stacks, 58.3 Hz, reported first-time while the archive
+            # held 27 matching captures). History never changes the
+            # pattern counts -- only the previously-logged verdict.
+            patterns = find_recurrences(registry,
+                                        history=read_archive_history())
+            print(f"transients: +{added} logged "
+                  f"(registry {len(registry)}); "
+                  f"recurrence patterns: {len(patterns)}")
+            for p in patterns:
+                print("  " + format_pattern(p))
+            # persist the per-channel numbers for the correlation engine;
+            # simulated readings never enter the archive (same rule as
+            # the registry). pass_id is the journal entry hash, so an
+            # archive pass joins exactly to its journal entry.
+            n_archived = append_readings(readings, pass_id=entry["hash"])
+            print(f"metrics archive: +{n_archived} records "
+                  f"(pass {entry['hash'][:12]})")
+        # STEP 6: correlation + glyphs -- ANALYSIS / PRESENTATION ONLY.
+        # Runs AFTER the tier verdict, journal write, and archive
+        # append above, and reads nothing it can feed back: the
+        # correlation result and the glyph list are printed, never
+        # passed to evaluate_tiers, never stored in the journal, and
+        # never used to set a flag or a gate. The tier verdict
+        # printed above is identical with or without this block.
+        # Previous pass for the glyph trend comparison: the previous
+        # iteration of this run, else the last archived pass before
+        # this one (live mode only -- the archive holds no simulated
+        # passes). In simulate mode the correlation result is NOT
+        # handed to the glyphs: a live-archive synchrony flag must
+        # not be drawn onto a simulated quiet pass as a Harmonic
+        # Star; the correlation report itself is still printed, as
+        # archive analysis, labelled as such.
+        if prev_iter_readings is not None:
+            prev_readings: Optional[list[ChannelReading]] = \
+                prev_iter_readings
+        elif not args.simulate:
+            prior = read_passes()
+            prev_readings = _readings_from_archive_pass(prior[-2]) \
+                if len(prior) >= 2 else None
+        else:
+            prev_readings = None
+        corr_result = run_correlation()
+        glyphs = glyphs_for_pass(
+            readings, prev_readings,
+            corr_result if not args.simulate else None)
+        print("--- analysis (reporting only: does not change the "
+              "tier verdict above) ---")
+        print(format_correlation_report(corr_result))
+        print(format_glyphic_report(glyphs))
+        prev_iter_readings = readings
         if i + 1 < iterations:
             time.sleep(interval)
     return 0
@@ -167,6 +475,39 @@ def cmd_beacon_decode(args: argparse.Namespace) -> int:
         return 2
     print("decoded trits:", "".join(map(str, symbols)),
           f"(SNR {snr_db:.1f} dB; verify by repetition)")
+    return 0
+
+
+# --------------------------------------------------------------------------
+# transient registry
+# --------------------------------------------------------------------------
+
+def cmd_transients(args: argparse.Namespace) -> int:
+    entries = read_registry(args.registry)
+    print(f"transient registry: {args.registry}")
+    print(f"entries: {len(entries)}")
+    kinds: dict[str, int] = {}
+    for e in entries:
+        kinds[e.get("kind", "?")] = kinds.get(e.get("kind", "?"), 0) + 1
+    for kind, n in sorted(kinds.items()):
+        print(f"  {kind}: {n}")
+    for e in entries[-args.tail:]:
+        bits = [e.get("ts", "?"), e.get("kind", "?")]
+        if e.get("f0_hz"):
+            bits.append(f"f0 {e['f0_hz']} Hz")
+        if e.get("freqs_hz"):
+            bits.append("freqs " + "/".join(map(str, e["freqs_hz"])))
+        if e.get("now_playing"):
+            bits.append(f'"{e["now_playing"]}"')
+        elif e.get("provenance"):
+            bits.append(e["provenance"])
+        print("  " + " | ".join(bits))
+    patterns = find_recurrences(entries, history=read_archive_history())
+    print(f"recurrence patterns: {len(patterns)}")
+    for p in patterns:
+        print("  " + format_pattern(p))
+    print("a recurrence pattern is a prompt for a human look, "
+          "not a detection; it establishes nothing about origin.")
     return 0
 
 
@@ -310,6 +651,12 @@ def build_parser() -> argparse.ArgumentParser:
     jv = jsub.add_parser("verify", help="verify the hash chain")
     jv.add_argument("--journal", default=journal_ch.DEFAULT_PATH)
     jv.set_defaults(func=cmd_journal_verify)
+
+    tp = sub.add_parser("transients",
+                        help="inspect the transient registry + recurrences")
+    tp.add_argument("--registry", default=DEFAULT_REGISTRY_PATH)
+    tp.add_argument("--tail", type=int, default=10)
+    tp.set_defaults(func=cmd_transients)
 
     rep = sub.add_parser("report", help="summarize journal and readings")
     rep.add_argument("--journal", default=journal_ch.DEFAULT_PATH)

@@ -1,0 +1,16 @@
+{
+  "image_sha256": "7a97d00a136c8e65",
+  "last_modified_utc": "2026-11-14T03:45:00Z",
+  "data_edge_x": 698,
+  "gridlines_x": [
+    180,
+    360,
+    540
+  ],
+  "vlf_low_band_recent_db": -91.6,
+  "vlf_low_band_p90_db": -88.0,
+  "vlf_low_band_median_db": -90.3,
+  "vlf_3_10khz_recent_db": -95.8,
+  "vlf_3_10khz_mean_db": -94.3,
+  "note": "Second real frame, 2026-11-14 03:45 UTC (LM 03:45). Gridlines scrolled left 23 px vs the 03:30 frame (23/203/383/563 -> 180/360/540); data edge stayed at 698. Locks in the scrolling-gridline fix."
+}

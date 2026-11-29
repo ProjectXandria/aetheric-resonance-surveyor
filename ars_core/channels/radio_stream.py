@@ -11,6 +11,11 @@ A spike flag means "a narrowband spectral spike was present in the
 captured public broadcast at a watched frequency" -- a screening
 statement about the captured audio, nothing more.
 
+The perfection screen (``signal_perfection``) additionally scores whether
+any stable pitched content is too machine-precise to be a human
+performance. A "structured" verdict proves machinery (synth, test gear),
+never contact; it is a descriptor, not a Tier-1 criterion.
+
 Offline behaviour: if no stream can be captured (network down, ffmpeg
 missing, all sources dead), the channel marks the reading
 ``offline=True`` and reports which sources were attempted.
@@ -28,6 +33,8 @@ import numpy as np
 
 from . import ChannelReading, utc_now_iso
 from .audio_spectrum import DEFAULT_NULL_FREQS, detect_spikes, fft_spectrum
+from .signal_perfection import analyze_perfection
+from ..provenance import resolve_now_playing
 
 try:
     import requests
@@ -104,6 +111,7 @@ def _analyze(samples: np.ndarray, sr: int) -> dict[str, Any]:
     power = spec ** 2 + 1e-18
     flatness = float(np.exp(np.mean(np.log(power))) / np.mean(power))
     spikes = detect_spikes(samples, sr, DEFAULT_NULL_FREQS)
+    perfection = analyze_perfection(samples, sr)
     return {
         "captured_seconds": round(samples.shape[0] / float(sr), 3),
         "sample_rate": sr,
@@ -112,12 +120,43 @@ def _analyze(samples: np.ndarray, sr: int) -> dict[str, Any]:
         "spectral_flatness": round(flatness, 4),
         "spikes": spikes,
         "null_freqs_hz": list(DEFAULT_NULL_FREQS),
+        "perfection": perfection,
     }
 
 
 def _load_fixture() -> dict[str, Any]:
     with open(_FIXTURE, "r", encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def _attach_provenance(metrics: dict[str, Any], url: str) -> str:
+    """Cross-check a flagged capture against the broadcaster's own words.
+
+    Fetches the stream's ICY StreamTitle (its declared current content)
+    and records it in the metrics as ``now_playing`` / ``provenance``.
+    When ICY is silent on SomaFM Groove Salad, falls back to the
+    station's published song log (``resolve_now_playing``), recorded
+    distinctly as ``broadcaster_declared_songlog`` so a song-log
+    declaration is never confused with a live ICY one.
+    Returns a notes suffix. Called only when a capture carries something
+    worth accounting for (spikes or a structured perfection verdict).
+    Never raises: an unreachable or silent metadata source leaves the
+    capture 'undeclared', which the tier report then states plainly --
+    unaccounted content is not quietly assumed to be broadcast content.
+    """
+    title, source = resolve_now_playing(
+        url, metrics.get("stream_name", ""))
+    metrics["now_playing"] = title
+    metrics["provenance"] = (
+        "broadcaster_declared" if source == "icy"
+        else "broadcaster_declared_songlog" if source == "songlog"
+        else "undeclared")
+    if title:
+        if source == "songlog":
+            return (f'; now_playing="{title}" '
+                    "(via SomaFM song log; ICY silent)")
+        return f'; now_playing="{title}"'
+    return "; now_playing=UNDECLARED"
 
 
 def collect(streams: Optional[list[tuple[str, str]]] = None,
@@ -143,6 +182,11 @@ def collect(streams: Optional[list[tuple[str, str]]] = None,
         notes = ("spikes>6dB at " + ", ".join(f"{s['freq_hz']:.0f} Hz"
                                              for s in spikes)) if spikes \
             else f"no spectral flags in {seconds:.0f}s capture"
+        if metrics["perfection"].get("verdict") == "structured":
+            notes += ("; perfection=structured "
+                      f"(score {metrics['perfection']['perfection_score']})")
+        if spikes or metrics["perfection"].get("verdict") == "structured":
+            notes += _attach_provenance(metrics, url)
         return ChannelReading(
             timestamp_utc=utc_now_iso(), channel=CHANNEL,
             metrics=metrics, anomaly_flag=flag, notes=notes,
@@ -168,6 +212,11 @@ def collect(streams: Optional[list[tuple[str, str]]] = None,
         notes = ("spikes>6dB at " + ", ".join(f"{s['freq_hz']:.0f} Hz"
                                              for s in spikes)) if spikes \
             else f"no spectral flags in {seconds:.0f}s capture"
+        if metrics["perfection"].get("verdict") == "structured":
+            notes += ("; perfection=structured "
+                      f"(score {metrics['perfection']['perfection_score']})")
+        if spikes or metrics["perfection"].get("verdict") == "structured":
+            notes += _attach_provenance(metrics, url)
         return ChannelReading(
             timestamp_utc=utc_now_iso(), channel=CHANNEL,
             metrics=metrics, anomaly_flag=flag, notes=notes,
