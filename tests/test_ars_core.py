@@ -1048,6 +1048,21 @@ def test_rng_entropy_labelled_local_machine():
     assert r.metrics["os.urandom"]["chi2_p"] > 1e-6
 
 
+def test_selftest_survives_string_valued_source_metric():
+    """Regression: ``python tools/ars.py selftest`` crashed (exit 1) at
+    cli.py:571 with ``TypeError: string indices must be integers``.
+
+    ``rng_entropy.collect()`` puts a string-valued ``"source"``
+    provenance label into ``metrics`` alongside the per-source dicts,
+    and ``cmd_selftest`` assumed every metrics value was a dict with
+    ``"chi2_p"``. This runs the exact selftest path and requires exit
+    0; on the old code it raises TypeError before any check completes.
+    """
+    import argparse
+    assert isinstance(rng_entropy.collect(n_bytes=10_000).metrics["source"], str)
+    assert ars_cli.cmd_selftest(argparse.Namespace()) == 0
+
+
 def test_survey_persists_metrics_archive():
     import argparse
     from unittest import mock

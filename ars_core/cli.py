@@ -568,7 +568,17 @@ def cmd_selftest(args: argparse.Namespace) -> int:
                      "".join(map(str, msg)))
 
     reading = rng_entropy.collect(n_bytes=20_000)
-    p = min(s["chi2_p"] for s in reading.metrics.values())
+    # metrics is heterogeneous by contract (ChannelReading.metrics is
+    # dict[str, Any]): rng_entropy carries a string-valued "source"
+    # provenance label alongside the per-source dicts, as do other
+    # channels (audio_spectrum, market_substrate, ...). Only the
+    # per-source dicts carry "chi2_p" -- filter to those, exactly as
+    # tiers._rng_p_below already does. Removing the label instead
+    # would break test_rng_entropy_labelled_local_machine and drop
+    # the provenance that keeps local entropy from being mistaken
+    # for a network feed.
+    p = min(s["chi2_p"] for s in reading.metrics.values()
+            if isinstance(s, dict) and "chi2_p" in s)
     all_ok &= _check("rng chi-square sane on os.urandom",
                      0.0 <= p <= 1.0 and not reading.anomaly_flag,
                      f"p={p:.4f}")
