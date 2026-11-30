@@ -270,6 +270,14 @@ LOCAL_SYNTHESIS_SCOPE = "local synthesis only"
 # broadcast adapters below do); any other scope string -- e.g.
 # "broadcast to the array" -- still refuses.
 BROADCAST_DRY_RUN_SCOPE = "broadcast dry-run only"
+# Scope a feedback-loop authorization must carry. Deliberately distinct
+# from LOCAL_SYNTHESIS_SCOPE and BROADCAST_DRY_RUN_SCOPE: a
+# local-synthesis authorization can never authorize the loop, and a
+# feedback authorization can never authorize local synthesis or a
+# broadcast. The ethics gate admits this scope ONLY when the caller
+# passes it in ``allowed_scopes`` (ars_core/gungnir_feedback.py does);
+# any other scope string still refuses.
+FEEDBACK_LOOP_SCOPE = "feedback loop local only"
 
 # Allowlist of instrument identifiers: the ONLY node/channel strings
 # the ethics gate admits as a target. Structural validation, not a
