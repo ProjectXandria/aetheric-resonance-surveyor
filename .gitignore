@@ -1,2 +1,9 @@
 __pycache__/
 *.pyc
+# pursuit loop runtime data: append-only ledger + loop state.
+# Created on demand by ars_core/pursuit.py; never committed --
+# the state file especially must not travel between checkouts
+# (stale loop state would resume pursuits that belong to another
+# machine's surveys).
+ars_core/pursuit_ledger.jsonl
+ars_core/pursuit_state.json

@@ -39,6 +39,8 @@ from .correlation import format_report as format_correlation_report
 from .correlation import run as run_correlation
 from .glyphs import format_glyphic_report, glyphs_for_pass
 from .metrics_archive import append_readings, read_passes
+from .pursuit import (DEFAULT_LEDGER_PATH, PursuitManager,
+                      submit_candidates_from_survey)
 from .tiers import evaluate_tiers
 from .transients import (DEFAULT_REGISTRY_PATH, append_transients,
                          extract_transients, find_recurrences, format_pattern,
@@ -413,9 +415,46 @@ def cmd_survey(args: argparse.Namespace) -> int:
         print(format_correlation_report(corr_result))
         print(format_glyphic_report(glyphs))
         prev_iter_readings = readings
+        # Tier-1 pursuit loop: a Tier-1 hit (or a harmonic
+        # near-miss) starts a bounded watch on that candidate --
+        # 30 s audio cadence to see how long the shape lasts and
+        # what surrounds it, or pass-by-pass tracking for quake /
+        # solar / storm statistics. Observation only: it never
+        # changes a threshold or a tier, never transmits, never
+        # triggers Gungnir. Live mode only; simulate mode has no
+        # live captures to pursue. A pursuit failure must never
+        # break the survey, so it is fully guarded.
+        if not args.simulate and getattr(args, "pursuit", True):
+            _run_pursuit_for_pass(verdict, readings, journal_path)
         if i + 1 < iterations:
             time.sleep(interval)
     return 0
+
+
+def _run_pursuit_for_pass(verdict, readings, journal_path) -> None:
+    """One pass's Tier-1 candidates, pursued. See pursuit.py."""
+    try:
+        mgr = PursuitManager(journal_path=journal_path)
+        outcomes = submit_candidates_from_survey(verdict, readings, mgr)
+        for cid, outcome in outcomes.items():
+            print(f"pursuit: {cid[:40]}... {outcome}")
+        # pass-by-pass loops (geometric, context) advance on this
+        # pass's readings -- the trigger pass is their first step
+        for res in mgr.advance_pass(readings):
+            print(f"pursuit verdict [{res.get('rule_id')}]: "
+                  f"{res.get('verdict')} -- {res.get('note', '')}")
+        # audio loops run to completion now, in parallel in the
+        # tick sense: bounded 30 min, usually ~2 min via the quiet
+        # stop (a bass note dies in seconds)
+        for res in mgr.run_blocking():
+            print(f"pursuit verdict [{res.get('rule_id')}]: "
+                  f"{res.get('verdict')} -- {res.get('note', '')}")
+        rep = mgr.report()
+        print(f"pursuit: {rep['active']} active, {rep['queued']} queued, "
+              f"{rep['deferred']} deferred, verdicts {rep['verdicts']}")
+    except Exception as exc:
+        print(f"pursuit unavailable: {type(exc).__name__}: {exc} "
+              f"(survey unaffected)")
 
 
 # --------------------------------------------------------------------------
@@ -512,6 +551,29 @@ def cmd_transients(args: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------------
+# pursuit
+# --------------------------------------------------------------------------
+
+def cmd_pursuit_report(args: argparse.Namespace) -> int:
+    from .pursuit import read_ledger
+    mgr = PursuitManager(ledger_path=args.ledger)
+    rep = mgr.report()
+    print(f"pursuit ledger: {args.ledger}")
+    print(f"lines: {rep['ledger_lines']}  starts: {rep['starts']}  "
+          f"steps: {rep['steps']}  deferred: {rep['deferred']}")
+    print(f"verdicts: {rep['verdicts']}")
+    print(f"active: {rep['active']}  queued: {rep['queued']}")
+    for line in read_ledger(args.ledger)[-args.tail:]:
+        if line.get("kind") == "pursuit_verdict":
+            print(f"  {line.get('timestamp_utc')} "
+                  f"[{line.get('rule_id')}] {line.get('verdict')} -- "
+                  f"{(line.get('note') or '')[:80]}")
+    print("pursuit verdicts are observation labels, never tier "
+          "changes; nothing here was transmitted.")
+    return 0
+
+
+# --------------------------------------------------------------------------
 # journal / report
 # --------------------------------------------------------------------------
 
@@ -604,6 +666,39 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     all_ok &= _check("composite evaluate + tiers run",
                      report.summary.endswith(CALIBRATION_DISCLAIMER))
 
+    # pursuit loop verdicts on synthetic steps (no network, no
+    # sleeps): a bass note that dies in two steps reads as music;
+    # a stable shape surviving a track change reads as persistent.
+    from .pursuit import (Candidate as _PursuitCandidate,
+                          PursuitLoop as _PursuitLoop,
+                          StepObservation as _PursuitStep,
+                          decide_verdict as _pursuit_verdict)
+    _cand = _PursuitCandidate(
+        candidate_id="selftest:58.3", rule_id="t1_harmonic_code",
+        kind="audio_harmonic", channel="harmonic_resonance",
+        trigger_ts="2026-12-02T00:00:00Z",
+        signature={"f0_hz": 58.3, "n_harmonics": 4}, tier_hit=True)
+    _bass = _PursuitLoop(candidate=_cand)
+    for _obs in ([_PursuitStep(ts="t", present=True, f0_hz=58.3,
+                               n_harmonics=4, now_playing="Track A"),
+                  _PursuitStep(ts="t", present=True, f0_hz=58.3,
+                               n_harmonics=4, now_playing="Track A")] +
+                 [_PursuitStep(ts="t", present=False)
+                  for _ in range(4)]):
+        _bass.advance(_obs)
+    _held = _PursuitLoop(candidate=_cand)
+    for _obs in ([_PursuitStep(ts="t", present=True, f0_hz=58.3,
+                               n_harmonics=4, now_playing="Track A")
+                  for _ in range(4)] +
+                 [_PursuitStep(ts="t", present=True, f0_hz=58.3,
+                               n_harmonics=4, now_playing="Track B")
+                  for _ in range(4)]):
+        _held.advance(_obs)
+    all_ok &= _check(
+        "pursuit verdicts (bass note -> music, held shape -> persistent)",
+        _pursuit_verdict(_bass)["verdict"] == "music"
+        and _pursuit_verdict(_held)["verdict"] == "persistent")
+
     print("SELFTEST:", "PASS" if all_ok else "FAIL")
     return 0 if all_ok else 1
 
@@ -627,7 +722,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--simulate", action="store_true",
                     help="use synthetic channel data (no network)")
     sp.add_argument("--journal", default=journal_ch.DEFAULT_PATH)
-    sp.set_defaults(func=cmd_survey)
+    sp.add_argument("--no-pursuit", dest="pursuit", action="store_false",
+                    help="skip the Tier-1 pursuit loop for this survey")
+    sp.set_defaults(func=cmd_survey, pursuit=True)
 
     bp = sub.add_parser("beacon", help="beacon lattice operations")
     bsub = bp.add_subparsers(dest="beacon_cmd", required=True)
@@ -675,6 +772,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     st = sub.add_parser("selftest", help="run built-in roundtrip checks")
     st.set_defaults(func=cmd_selftest)
+
+    pp = sub.add_parser("pursuit",
+                        help="Tier-1 pursuit loop: stay and watch a "
+                             "candidate (observation only)")
+    pp.add_argument("--ledger", default=DEFAULT_LEDGER_PATH)
+    pp.add_argument("--tail", type=int, default=10)
+    pp.set_defaults(func=cmd_pursuit_report)
     return p
 
 
