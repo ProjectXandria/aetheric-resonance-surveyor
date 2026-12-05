@@ -397,10 +397,11 @@ def test_survey_wires_new_channels_simulated():
                      "live_rng", "ligo_gwosc", "icecube_alerts",
                      "internet_backbone", "modis_ndvi",
                      "market_substrate", "bgs_telluric", "ibm_quantum",
-                     "ncei_weather", "telluric_proxy", "lightning_bridge"):
+                     "ncei_weather", "telluric_proxy", "lightning_bridge",
+                     "full_spectrum"):
         assert expected in names, f"{expected} missing from survey"
     assert "intermagnet" in names  # BOU unchanged
-    assert len(readings) == 32
+    assert len(readings) == 33
 
 
 class _FakeResp:
@@ -986,6 +987,7 @@ def test_survey_wires_all_new_channels_mocked_live():
     modules = [
         "usgs_seismic", "noaa_geomag", "noaa_solar", "openmeteo_weather",
         "bitcoin_substrate", "radio_stream", "harmonic_resonance",
+        "full_spectrum",
         "geometric_resonance", "intermagnet", "nmdb_oulu", "kyoto_dst",
         "glotec", "drap", "rtsw_mag", "ace_swepam", "tomsk_schumann",
         "cumiana_vlf", "cumiana_geophone", "live_rng", "ligo_gwosc",
@@ -1008,11 +1010,12 @@ def test_survey_wires_all_new_channels_mocked_live():
     for expected in ("live_rng", "ligo_gwosc", "icecube_alerts",
                      "internet_backbone", "modis_ndvi",
                      "market_substrate", "bgs_telluric", "ibm_quantum",
-                     "ncei_weather", "telluric_proxy", "lightning_bridge"):
+                     "ncei_weather", "telluric_proxy", "lightning_bridge",
+                     "full_spectrum"):
         assert expected in names, f"{expected} missing from live survey"
     assert "rng_entropy" in names  # local measurement kept beside live_rng
     assert "openmeteo_weather" in names  # NCEI sits beside it, not over it
-    assert len(readings) == 32
+    assert len(readings) == 33
 
 
 def test_new_channels_never_flag_tiers_simulated():
@@ -1020,12 +1023,13 @@ def test_new_channels_never_flag_tiers_simulated():
     # tier rule: a simulated pass must produce zero tier hits at all
     from ars_core.tiers import evaluate_tiers
     readings = ars_cli._run_channels_once(simulate=True)
-    assert len(readings) == 32
+    assert len(readings) == 33
     verdict = evaluate_tiers(readings)
     assert verdict.tier1_hits == []
     assert verdict.tier2_hits == []
     for name in ("bgs_telluric", "ibm_quantum", "ncei_weather",
-                 "telluric_proxy", "lightning_bridge"):
+                 "telluric_proxy", "lightning_bridge",
+                 "full_spectrum"):
         assert name not in verdict.summary
 
 
@@ -1067,7 +1071,7 @@ def test_survey_persists_metrics_archive():
     import argparse
     from unittest import mock
     fake = ars_cli._run_channels_once(simulate=True)
-    assert len(fake) == 32
+    assert len(fake) == 33
     calls: dict = {}
     with tempfile.TemporaryDirectory() as td:
         jp = os.path.join(td, "journal.jsonl")
@@ -1087,7 +1091,7 @@ def test_survey_persists_metrics_archive():
                 return len(readings)
             m.side_effect = _capture
             assert ars_cli.cmd_survey(args) == 0
-        assert calls["n"] == 32
+        assert calls["n"] == 33
         entries = journal.read_entries(jp)
         assert len(entries) == 1
         # archive pass joins exactly to its journal entry

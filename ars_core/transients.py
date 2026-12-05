@@ -21,6 +21,16 @@ recurrence scan looks for the same shape returning on separate days:
   fixed watch set, so recurrence is cheap; the bar is >= 5 distinct
   days before the pattern is even reported, and it is labelled
   low-information.
+* ``unlisted_tone`` -- a narrowband tone at a frequency no screen
+  watches, from the full-spectrum channel's reporting screen
+  (recurring in both of a survey's captures, or standing >= 25 dB
+  above its local floor; null frequencies and instrument partials
+  excluded by the screen). Emission is capped per survey and
+  requires >= 18 dB excess, so the registry keeps the strongest
+  few, not every sustained note. Recurrence: same frequency
+  within +/-0.5% on >= 3 distinct UTC days -- tighter than the
+  stack tolerance, because a designed tone holds its frequency
+  and a musical note bin does not need the help.
 
 A recurrence pattern is not a detection and not Tier-anything. It is a
 note that says: this shape has returned often enough to deserve a
@@ -67,11 +77,65 @@ MIN_HARMONICS_TRANSIENT = 3
 F0_CLUSTER_TOL = 0.02          # +/-2%, same tolerance as the persistence gate
 MIN_DAYS_STACK = 3             # harmonic_stack / structured_tone recurrence
 MIN_DAYS_SPIKE = 5             # null_spike recurrence (fixed watch set)
+UNLISTED_TOL = 0.005           # +/-0.5% same-tone tolerance (full-spectrum)
+MIN_DAYS_UNLISTED = 3          # unlisted_tone recurrence
+UNLISTED_MIN_EXCESS_DB = 18.0  # registry emission bar (screen records at 12)
+UNLISTED_MAX_PER_SURVEY = 5    # strongest few only; the archive keeps all
 
 
 # --------------------------------------------------------------------------
 # extraction: readings -> registry entries
 # --------------------------------------------------------------------------
+
+def _unlisted_tone_entries(metrics: dict, ts: str) -> list[dict]:
+    """Registry entries from one full_spectrum reading's screen.
+
+    Shared by live extraction and archive-history reconstruction so
+    both apply the same emission rules: recurring-unlisted and
+    prominent findings, deduplicated by frequency (within
+    +/-0.5%), excess >= UNLISTED_MIN_EXCESS_DB, strongest
+    UNLISTED_MAX_PER_SURVEY only. The full screen stays in the
+    metrics archive regardless; the registry keeps the few that
+    could earn a recurrence pattern.
+    """
+    screen = metrics.get("screen") or {}
+    cands: list[dict] = []
+    for r in screen.get("recurring_unlisted") or []:
+        cands.append({"freq_hz": float(r["freq_hz"]),
+                      "excess_db": float(r["excess_db"]),
+                      "in_both_captures": True})
+    for r in screen.get("prominent") or []:
+        cands.append({"freq_hz": float(r["freq_hz"]),
+                      "excess_db": float(r["excess_db"]),
+                      "in_both_captures": False})
+    cands = [c for c in cands
+             if c["excess_db"] >= UNLISTED_MIN_EXCESS_DB]
+    cands.sort(key=lambda c: -c["excess_db"])
+    out: list[dict] = []
+    for c in cands:
+        dup = next((e for e in out
+                    if abs(e["f0_hz"] - c["freq_hz"]) / c["freq_hz"]
+                    <= UNLISTED_TOL), None)
+        if dup is not None:
+            dup["in_both_captures"] = bool(
+                dup["in_both_captures"] or c["in_both_captures"])
+            continue
+        out.append({
+            "ts": ts,
+            "kind": "unlisted_tone",
+            # f0_hz key, as with structured_tone: the clustering
+            # and history code reads one key for every tone kind.
+            "f0_hz": c["freq_hz"],
+            "excess_db": c["excess_db"],
+            "in_both_captures": c["in_both_captures"],
+            "stream_name": metrics.get("stream_name"),
+            "now_playing": metrics.get("now_playing"),
+            "provenance": metrics.get("provenance"),
+        })
+        if len(out) >= UNLISTED_MAX_PER_SURVEY:
+            break
+    return out
+
 
 def extract_transients(readings: Sequence[ChannelReading]) -> list[dict]:
     """Structured transients worth keeping from one survey's readings."""
@@ -119,6 +183,8 @@ def extract_transients(readings: Sequence[ChannelReading]) -> list[dict]:
                     "now_playing": m.get("now_playing"),
                     "provenance": m.get("provenance"),
                 })
+        elif r.channel == "full_spectrum":
+            out.extend(_unlisted_tone_entries(m, r.timestamp_utc))
     return out
 
 
@@ -165,6 +231,8 @@ def read_archive_history(path: str = DEFAULT_ARCHIVE_PATH) -> list[dict]:
       >= ``MIN_HARMONICS_TRANSIENT`` harmonics on a fundamental.
     * ``structured_tone`` -- a ``radio_stream`` record whose perfection
       verdict is ``"structured"``.
+    * ``unlisted_tone`` -- a ``full_spectrum`` record's screen
+      findings, under the same emission rules as live extraction.
 
     Offline records never contribute (same rule as the registry).
     Missing archive file -> []. A torn line never kills the read.
@@ -226,6 +294,12 @@ def _archive_history_append(out: list[dict], rec: dict) -> None:
                 "provenance": m.get("provenance"),
                 "source": "metrics_archive",
             })
+    elif rec.get("channel") == "full_spectrum":
+        # same emission rules as live extraction, so history and
+        # registry entries are comparable shapes
+        for e in _unlisted_tone_entries(m, ts):
+            e["source"] = "metrics_archive"
+            out.append(e)
 
 
 # --------------------------------------------------------------------------
@@ -236,7 +310,8 @@ def _day(ts: str) -> str:
     return (ts or "")[:10]
 
 
-def _cluster_f0(entries: list[dict]) -> list[list[dict]]:
+def _cluster_f0(entries: list[dict],
+                tol: float = F0_CLUSTER_TOL) -> list[list[dict]]:
     """Greedy f0 clusters: sorted walk, members within tol of the seed."""
     pts = sorted((e for e in entries if e.get("f0_hz")),
                  key=lambda e: float(e["f0_hz"]))
@@ -245,7 +320,7 @@ def _cluster_f0(entries: list[dict]) -> list[list[dict]]:
         f = float(e["f0_hz"])
         if clusters:
             seed = float(clusters[-1][0]["f0_hz"])
-            if abs(f - seed) / seed <= F0_CLUSTER_TOL:
+            if abs(f - seed) / seed <= tol:
                 clusters[-1].append(e)
                 continue
         clusters.append([e])
@@ -263,7 +338,8 @@ def find_recurrences(entries: Sequence[dict],
     (see ``read_archive_history``) from before the current registry's
     start. It is consulted only for the previously-logged verdict: a
     pattern whose f0 matches a history entry of the same kind within
-    +/-2% gets ``previously_logged=True`` plus ``history_count``,
+    the kind's tolerance (+/-2% stacks/tones, +/-0.5% unlisted)
+    gets ``previously_logged=True`` plus ``history_count``,
     ``history_days`` and first/last seen in the archive. History is
     never merged into ``count`` / ``distinct_days``: archive rows are
     per-capture, registry rows are per-survey best captures, and
@@ -272,11 +348,11 @@ def find_recurrences(entries: Sequence[dict],
     """
     patterns: list[dict] = []
 
-    def _history_match(p: dict) -> None:
+    def _history_match(p: dict, tol: float = F0_CLUSTER_TOL) -> None:
         hist = [h for h in (history or [])
                 if h.get("kind") == p["kind"] and h.get("f0_hz")
                 and abs(float(h["f0_hz"]) - p["f0_hz"]) / p["f0_hz"]
-                <= F0_CLUSTER_TOL]
+                <= tol]
         days = sorted({_day(h["ts"]) for h in hist})
         p["history_count"] = len(hist)
         p["history_days"] = len(days)
@@ -286,11 +362,14 @@ def find_recurrences(entries: Sequence[dict],
                                   if hist else None)
         p["previously_logged"] = len(hist) > 0
 
-    for kind in ("harmonic_stack", "structured_tone"):
+    for kind, tol, min_days in (
+            ("harmonic_stack", F0_CLUSTER_TOL, MIN_DAYS_STACK),
+            ("structured_tone", F0_CLUSTER_TOL, MIN_DAYS_STACK),
+            ("unlisted_tone", UNLISTED_TOL, MIN_DAYS_UNLISTED)):
         same = [e for e in entries if e.get("kind") == kind]
-        for cluster in _cluster_f0(same):
+        for cluster in _cluster_f0(same, tol=tol):
             days = sorted({_day(e["ts"]) for e in cluster})
-            if len(days) >= MIN_DAYS_STACK:
+            if len(days) >= min_days:
                 f0s = sorted(float(e["f0_hz"]) for e in cluster)
                 pat = {
                     "kind": kind,
@@ -300,7 +379,7 @@ def find_recurrences(entries: Sequence[dict],
                     "first_seen": min(e["ts"] for e in cluster),
                     "last_seen": max(e["ts"] for e in cluster),
                 }
-                _history_match(pat)
+                _history_match(pat, tol=tol)
                 patterns.append(pat)
 
     spike_groups: dict[tuple, list[dict]] = {}

@@ -24,7 +24,7 @@ from .beacon import (DEFAULT_SR, decode_reply, decode_reply_checked, detect_latt
 from .channels import ChannelReading, journal as journal_ch
 from .channels import usgs_seismic, noaa_geomag, rng_entropy, audio_spectrum
 from .channels import noaa_solar, openmeteo_weather, radio_stream
-from .channels import bitcoin_substrate, harmonic_resonance
+from .channels import bitcoin_substrate, full_spectrum, harmonic_resonance
 from .channels import geometric_resonance
 from .channels import intermagnet
 from .channels import nmdb_oulu, kyoto_dst, glotec, drap
@@ -90,6 +90,14 @@ def _run_channels_once(simulate: bool) -> list[ChannelReading]:
             metrics={"persistent": False,
                      "capture_1": {"fundamental_hz": 110.0, "n_harmonics": 2},
                      "capture_2": {"fundamental_hz": 110.0, "n_harmonics": 2}},
+            anomaly_flag=False, notes="simulated", offline=True))
+        readings.append(ChannelReading(
+            timestamp_utc=utc_now_iso(), channel="full_spectrum",
+            metrics={"band_hz": [20.0, 20000.0],
+                     "capture_1": {"n_peaks": 0, "peaks": []},
+                     "capture_2": {"n_peaks": 0, "peaks": []},
+                     "screen": {"recurring_unlisted": [],
+                                "prominent": []}},
             anomaly_flag=False, notes="simulated", offline=True))
         readings.append(ChannelReading(
             timestamp_utc=utc_now_iso(), channel="geometric_resonance",
@@ -251,6 +259,16 @@ def _run_channels_once(simulate: bool) -> list[ChannelReading]:
         readings.append(bitcoin_substrate.collect())
         readings.append(radio_stream.collect())
         readings.append(harmonic_resonance.collect())
+        # full_spectrum wired in (2026-12-04, operator's direction):
+        # records narrowband peaks across 20 Hz-20 kHz from the same
+        # broadcast captures, closing the blind spots the listed
+        # screens leave (harmonic top-12/50-4000 Hz/15 Hz merge,
+        # spike screen's five null frequencies, gamma 40 +/- 2 Hz).
+        # Reporting only: anomaly_flag always False, feeds no tier
+        # rule, starts no pursuit; screen findings go to the
+        # metrics archive and, capped, the transient registry as
+        # unlisted_tone entries (see channel docstring).
+        readings.append(full_spectrum.collect())
         readings.append(geometric_resonance.collect())
         readings.append(intermagnet.collect())
         readings.append(intermagnet.collect(station="NGK"))

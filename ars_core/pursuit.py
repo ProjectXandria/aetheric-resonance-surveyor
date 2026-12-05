@@ -30,8 +30,9 @@ Two cadences, one ledger shape:
 
 * **Audio** (harmonic code, null spike, near-misses): 30-second
   cadence, one short capture per step, bounded 30-minute window,
-  quiet-period stop (signal absent for 4 consecutive steps ends
-  the loop early). The 30-minute cap is a hard stop, never extended.
+  quiet-period stop (the triggering shape absent for 4
+  consecutive steps ends the loop early). The 30-minute cap is a
+  hard stop, never extended.
 * **Pass-by-pass** (geometric regularity, and any other Tier-1 hit):
   a 30-minute window is meaningless for quakes or a solar flare, so
   these advance one step per survey pass (12 passes max), tracking
@@ -85,7 +86,9 @@ from .tiers import TIER_RULES, TierVerdict
 CADENCE_S = 30.0
 #: hard time cap for an audio pursuit (30 minutes, never extended)
 WINDOW_S = 1800.0
-#: consecutive signal-absent steps that end an audio loop early
+#: consecutive trigger-shape-absent steps that end an audio loop
+#: early (absence judged by _step_matches_audio, not by the broad
+#: StepObservation.present -- see _check_audio_end)
 QUIET_AFTER = 4
 #: maximum loops running at once (one per candidate)
 MAX_CONCURRENT = 4
@@ -220,7 +223,20 @@ class Candidate:
 class StepObservation:
     """One step of one pursuit.
 
-    ``present`` means the triggering shape was in this capture.
+    ``present`` means *some* shape was detected in this capture --
+    for an audio harmonic step, any fundamental with at least one
+    harmonic; for an audio spike step, any detected spike
+    frequency. It does NOT mean the candidate's triggering shape
+    was present: that narrower question is
+    :func:`_step_matches_audio`, and it is what the verdict, the
+    hold-audio saver, and the quiet-period stop all use. The
+    broad ``present`` is kept because the verdict's tracks_change
+    test needs each track's fundamental, including steps where
+    the trigger shape itself is absent. (This docstring used to
+    claim ``present`` meant the triggering shape; the live
+    capture code never implemented that, and the quiet stop
+    counting broad presence is why harmonic pursuits ran to the
+    30-minute cap on a music stream -- fixed 2026-12-04.)
     ``error`` means the capture itself failed (network, no stream):
     that is NOT "signal absent" and does not count toward the
     quiet-period stop. ``context`` is the compact snapshot of the
@@ -476,14 +492,26 @@ class PursuitLoop:
                 len(self.steps) >= self.max_steps():
             self.status, self.end_reason = "done", "cap"
             return
-        # quiet-period stop: signal absent for QUIET_AFTER
-        # consecutive *clean* steps (a failed capture is not
-        # "absent" -- it says nothing about the signal)
+        # quiet-period stop: the *triggering shape* absent for
+        # QUIET_AFTER consecutive *clean* steps (a failed capture
+        # is not "absent" -- it says nothing about the signal).
+        # Absence is judged by the same match predicate the
+        # verdict uses, NOT by ``s.present``: ``present`` only
+        # says some shape was detected in the capture (any
+        # fundamental, any spike frequency), and on a live music
+        # stream that is nearly always true, so counting it here
+        # meant harmonic pursuits never went quiet and ran to
+        # the 30-minute cap chasing a shape that had already
+        # died (live 73.4 Hz case, 2026-12-02: trigger present
+        # at steps 4, 16, 32 of 48, end_reason cap). The broad
+        # ``present`` is still what the verdict's tracks_change
+        # test reads -- it needs each track's fundamental, not
+        # only trigger-matching steps.
         quiet = 0
         for s in reversed(self.steps):
             if s.error is not None:
                 break
-            if s.present:
+            if _step_matches_audio(self.candidate, s):
                 break
             quiet += 1
         if quiet >= QUIET_AFTER:

@@ -300,8 +300,18 @@ def test_live_73_4_scattered_pattern_still_music():
         (70.5, "Frankfurt Jazz Trio - Mona Lisa"),
     ]
     loop = _audio_loop(73.4)
+    # Replay the complete historical record straight into the
+    # step list: this fixture pins decide_verdict on all 48
+    # recorded steps. Feeding via advance() would now quiet-stop
+    # at step 9 (trigger absent 4 consecutive steps -- the
+    # 2026-12-04 quiet-stop fix), which is covered separately by
+    # test_quiet_stop_live_734_pattern_stops_early_music. The
+    # verdict regression this test exists for -- scattered
+    # recurrence reads music, never hold-blocked -- is about the
+    # full record, so the record is what it feeds.
     for f0, title in live_steps:
-        loop.advance(_audio_obs(f0, title=title))
+        loop.steps.append(_audio_obs(f0, title=title))
+    loop.status, loop.end_reason = "done", "cap"  # as recorded live
     verdict = decide_verdict(loop)
     assert verdict["verdict"] == "music"
     assert verdict["evidence"]["present_steps"] == 3
@@ -386,6 +396,106 @@ def test_capture_errors_do_not_count_toward_quiet_stop():
     ])
     assert loop.status == "active"
     assert len(loop.steps) == 5
+
+
+# ---------------------------------------------------------------------------
+# quiet stop counts TRIGGER absence, not any-shape presence
+# (2026-12-04 defect: live_audio_observation sets present=True for
+# any fundamental / any spike frequency, so counting s.present
+# meant the counter never reached QUIET_AFTER on a music stream
+# and harmonic pursuits ran to the 30-minute cap)
+# ---------------------------------------------------------------------------
+
+def test_quiet_stop_other_notes_do_not_keep_loop_alive():
+    """Stream always has a fundamental (present=True every step)
+    but never the trigger f0: the loop must quiet-stop after 4
+    trigger-absent steps, not run to the cap."""
+    loop = _audio_loop(58.3)
+    _run_loop_to_end(loop, [_audio_obs(110.0) for _ in range(20)])
+    assert loop.status == "done"
+    assert loop.end_reason == "quiet_stop"
+    assert len(loop.steps) == 4
+
+
+def test_quiet_stop_live_734_pattern_stops_early_music():
+    """The live 73.4 Hz case (2026-12-02): trigger present at
+    steps 4, 16, 32 of 48, some other fundamental on every other
+    step, tracks changing underneath. Old behavior: ran all 48
+    steps to the cap. Fixed: stops 4 steps after the last
+    trigger appearance it saw (step 8), verdict still music."""
+    titles = ["Track A"] * 12 + ["Track B"] * 12 + \
+        ["Track C"] * 24
+    obs = []
+    for i in range(1, 49):
+        if i in (4, 16, 32):
+            obs.append(_audio_obs(73.4, title=titles[i - 1]))
+        else:
+            # some other note every step: present=True, never the
+            # trigger shape
+            obs.append(_audio_obs(98.0 + (i % 7) * 11.0,
+                                  title=titles[i - 1]))
+    loop = _audio_loop(73.4)
+    _run_loop_to_end(loop, obs)
+    assert loop.status == "done"
+    assert loop.end_reason == "quiet_stop"
+    assert len(loop.steps) == 8  # 4 after the step-4 appearance
+    verdict = decide_verdict(loop)
+    assert verdict["verdict"] == "music"
+    assert verdict["evidence"]["present_steps"] == 1
+    assert verdict["evidence"]["longest_run_steps"] == 1
+
+
+def _spike_loop(freqs=(175.0,)):
+    cand = Candidate(candidate_id="test:spike:t0",
+                     rule_id="t1_null_spike", kind="audio_spike",
+                     channel="radio_stream",
+                     trigger_ts="2026-12-02T11:00:00Z",
+                     signature={"freqs_hz": list(freqs)},
+                     tier_hit=True)
+    return PursuitLoop(candidate=cand, clock=FakeClock())
+
+
+def _spike_obs(freqs, title="Track A"):
+    return StepObservation(
+        ts="t", present=bool(freqs),
+        freqs_hz=[float(f) for f in freqs], now_playing=title,
+        stream_name="Radio Swiss Jazz",
+        provenance="broadcaster_declared")
+
+
+def test_quiet_stop_other_null_freqs_do_not_keep_loop_alive():
+    """Spike pursuit for 175 Hz while only other null frequencies
+    (280, then 175+280 -- not the exact trigger set) appear:
+    present=True throughout, trigger absent throughout, so the
+    loop quiet-stops after 4 steps."""
+    loop = _spike_loop((175.0,))
+    _run_loop_to_end(loop, [
+        _spike_obs([280.0]), _spike_obs([280.0]),
+        _spike_obs([175.0, 280.0]), _spike_obs([420.0]),
+        _spike_obs([175.0]),  # never reached
+    ])
+    assert loop.status == "done"
+    assert loop.end_reason == "quiet_stop"
+    assert len(loop.steps) == 4
+
+
+def test_held_shape_still_persistent_after_quiet_fix():
+    """A genuinely held shape is unaffected: trigger present for
+    8 steps across a track change, then other notes for 4 steps
+    -> quiet_stop, verdict persistent (the hold evidence was
+    already complete before the shape died)."""
+    loop = _audio_loop(58.3)
+    obs = [_audio_obs(58.3, title="Track A") for _ in range(4)]
+    obs += [_audio_obs(58.3, title="Track B") for _ in range(4)]
+    obs += [_audio_obs(130.8, title="Track B") for _ in range(4)]
+    _run_loop_to_end(loop, obs)
+    assert loop.status == "done"
+    assert loop.end_reason == "quiet_stop"
+    assert len(loop.steps) == 12
+    verdict = decide_verdict(loop)
+    assert verdict["verdict"] == "persistent"
+    assert verdict["evidence"]["present_steps"] == 8
+    assert verdict["evidence"]["longest_run_steps"] == 8
 
 
 def test_hard_cap_30_minutes():

@@ -1,0 +1,1 @@
+{"band_hz":[20.0,20000.0],"note":"Offline placeholder. The full-spectrum peak list is computed from real captured audio only; when no public stream can be captured the channel reports offline=True instead of inventing a spectrum.","peak_excess_db":12.0,"peak_min_sep_hz":1.0}
