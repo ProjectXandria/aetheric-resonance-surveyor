@@ -7,3 +7,5 @@ __pycache__/
 # machine's surveys).
 ars_core/pursuit_ledger.jsonl
 ars_core/pursuit_state.json
+# Saved hold audio (WAVs + sidecars): evidence, never committed.
+ars_core/pursuit_audio/

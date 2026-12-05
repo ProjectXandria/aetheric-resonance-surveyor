@@ -155,22 +155,31 @@ def test_stable_f0_surviving_provenance_change_resolves_persistent():
 
 def test_f0_tracking_track_change_resolves_music():
     """A different fundamental under each declared track: the shape
-    is the content, not a signal riding on top of it."""
+    is the content, not a signal riding on top of it. The first
+    run is 2 steps on purpose: a 3-step run of the trigger f0
+    would be a 90-second continuous hold, and the hold block
+    (HOLD_BLOCK_STEPS) would rightly call that unclassified
+    instead -- see test_three_consecutive_hold_is_unclassified."""
     loop = _audio_loop(58.3)
-    obs = [_audio_obs(58.3, title="Track A") for _ in range(3)]
+    obs = [_audio_obs(58.3, title="Track A") for _ in range(2)]
     obs += [_audio_obs(65.5, title="Track B") for _ in range(3)]
     obs += [_audio_obs(present=False) for _ in range(4)]
     _run_loop_to_end(loop, obs)
     verdict = decide_verdict(loop)
     assert verdict["verdict"] == "music"
     assert verdict["evidence"]["tracks_provenance_change"] is True
+    assert verdict["evidence"]["longest_run_steps"] == 2
 
 
 def test_died_with_track_change_resolves_music():
     """Present under Track A, gone the moment Track B starts, never
-    returns: the shape was the track."""
+    returns: the shape was the track. The first run is 2 steps
+    on purpose: a 3-step run of the trigger f0 would be a
+    90-second continuous hold, and the hold block would rightly
+    call that unclassified instead -- a hold that long is not a
+    bass note even if it died with the track."""
     loop = _audio_loop(58.3)
-    obs = [_audio_obs(58.3, title="Track A") for _ in range(3)]
+    obs = [_audio_obs(58.3, title="Track A") for _ in range(2)]
     obs += [_audio_obs(present=False, title="Track B") for _ in range(4)]
     # the absent steps carry the new title: the track changed and
     # the shape did not survive it
@@ -200,6 +209,155 @@ def test_silent_provenance_persistent_on_stability_plus_duration():
     verdict = decide_verdict(loop)
     assert verdict["verdict"] == "persistent"
     assert "provenance silent" in verdict["note"]
+
+
+# ---------------------------------------------------------------------------
+# hold block: a continuous hold is not a bass note
+# ---------------------------------------------------------------------------
+# The audio verdict used to count TOTAL present steps, so three
+# appearances minutes apart and one 90-second continuous hold
+# both read as "present_steps 3". The longest unbroken run is
+# the duration evidence that separates them: a single frequency
+# held for >= 3 consecutive steps (90 s) is drone-like and
+# blocks a music verdict, even when the shape also tracks the
+# declared content.
+
+def test_three_consecutive_hold_with_track_change_is_unclassified():
+    """Same shape as the old track-change test, but the trigger f0
+    holds for 3 consecutive steps (90 s) under Track A before
+    the content moves: that is a hold, not a bass note, and the
+    hold block outranks tracks_change."""
+    loop = _audio_loop(58.3)
+    obs = [_audio_obs(58.3, title="Track A") for _ in range(3)]
+    obs += [_audio_obs(65.5, title="Track B") for _ in range(3)]
+    obs += [_audio_obs(present=False) for _ in range(4)]
+    _run_loop_to_end(loop, obs)
+    verdict = decide_verdict(loop)
+    assert verdict["verdict"] == "unclassified"
+    assert verdict["evidence"]["tracks_provenance_change"] is True
+    assert verdict["evidence"]["present_steps"] == 3
+    assert verdict["evidence"]["longest_run_steps"] == 3
+    assert verdict["evidence"]["longest_run_s"] == 90.0
+    assert "90 s" in verdict["note"]
+
+
+def test_live_73_4_scattered_pattern_still_music():
+    """Regression fixture from the live ledger (2026-12-02
+    20:46Z pursuit, near_miss_harmonic f0=73.4): the trigger
+    shape appeared at steps 4, 16 and 32 -- once per track,
+    never consecutively -- across 48 steps and three declared
+    tracks. Total present is 3, the same count as a 90-second
+    hold, but the longest run is 1 step. It must still read
+    as music: scattered recurrence, not a hold."""
+    live_steps = [
+        (122.7, "Andrew McCormack - Somebody Else's Song"),
+        (123.0, "James Morrison - Here, There And Everywhere"),
+        (65.9, "James Morrison - Here, There And Everywhere"),
+        (82.3, "James Morrison - Here, There And Everywhere"),
+        (73.4, "James Morrison - Here, There And Everywhere"),
+        (97.8, "James Morrison - Here, There And Everywhere"),
+        (65.6, "Kick Bong - In Doo"),
+        (50.8, "Zero Cult - If"),
+        (53.8, "Zero Cult - If"),
+        (53.8, "Zero Cult - If"),
+        (54.5, "Zero Cult - If"),
+        (66.1, "Viktoria Tolstoy - The Great City"),
+        (66.8, "Viktoria Tolstoy - The Great City"),
+        (50.8, "Zero Cult - If"),
+        (92.6, "Three's A Crowd - It's Been So Long"),
+        (117.2, "Three's A Crowd - It's Been So Long"),
+        (73.3, "Zero Cult - If"),
+        (116.6, "Three's A Crowd - It's Been So Long"),
+        (53.8, "Zero Cult - If"),
+        (69.3, "Rena Jones - Mesmerized"),
+        (64.2, "Orlando Cachaito Lopez - Mis dos pequeñas"),
+        (64.2, "Orlando Cachaito Lopez - Mis dos pequeñas"),
+        (65.0, "Orlando Cachaito Lopez - Mis dos pequeñas"),
+        (65.4, "Orlando Cachaito Lopez - Mis dos pequeñas"),
+        (64.4, "Radio Swiss Jazz - www.radioswissjazz.ch"),
+        (69.7, "Bobby Timmons - This Here"),
+        (116.3, "Bobby Timmons - This Here"),
+        (63.8, "Bobby Timmons - This Here"),
+        (68.8, "Bobby Timmons - This Here"),
+        (70.2, "Radio Swiss Jazz - www.radioswissjazz.ch"),
+        (58.1, "BistroBoy - Forgive"),
+        (77.0, "Nicolas Bearde - If You Were Mine"),
+        (73.6, "BistroBoy - Forgive"),
+        (65.1, "Nicolas Bearde - If You Were Mine"),
+        (64.5, "Nicolas Bearde - If You Were Mine"),
+        (58.1, "Radio Swiss Jazz - www.radioswissjazz.ch"),
+        (98.7, "Bistro Boy - Journey"),
+        (60.5, "Neff's Hard Bop Sextet - Kickin"),
+        (57.4, "Jim Snidero - Time After Time"),
+        (58.2, "Jim Snidero - Time After Time"),
+        (61.5, "Jim Snidero - Time After Time"),
+        (65.4, "Bistro Boy - Journey"),
+        (69.5, "Bistro Boy - Journey"),
+        (130.7, "Intelligent Jazz - Bionics (Jimpster's Jazz Mix)"),
+        (55.2, "Intelligent Jazz - Bionics (Jimpster's Jazz Mix)"),
+        (56.7, "Intelligent Jazz - Bionics (Jimpster's Jazz Mix)"),
+        (82.2, "Frankfurt Jazz Trio - Mona Lisa"),
+        (70.5, "Frankfurt Jazz Trio - Mona Lisa"),
+    ]
+    loop = _audio_loop(73.4)
+    for f0, title in live_steps:
+        loop.advance(_audio_obs(f0, title=title))
+    verdict = decide_verdict(loop)
+    assert verdict["verdict"] == "music"
+    assert verdict["evidence"]["present_steps"] == 3
+    assert verdict["evidence"]["duration_s"] == 90.0
+    assert verdict["evidence"]["longest_run_steps"] == 1
+    assert verdict["evidence"]["longest_run_s"] == 30.0
+    assert verdict["evidence"]["tracks_provenance_change"] is True
+
+
+def test_single_present_step_resolves_music():
+    """One present step, then quiet: a single 30-second capture
+    of the shape. Music, with a longest run of one step."""
+    loop = _audio_loop(58.3)
+    _run_loop_to_end(loop, [
+        _audio_obs(58.3, title="Track A"),
+        _audio_obs(present=False), _audio_obs(present=False),
+        _audio_obs(present=False), _audio_obs(present=False),
+    ])
+    verdict = decide_verdict(loop)
+    assert verdict["verdict"] == "music"
+    assert verdict["evidence"]["present_steps"] == 1
+    assert verdict["evidence"]["longest_run_steps"] == 1
+    assert verdict["evidence"]["longest_run_s"] == 30.0
+
+
+def test_eight_step_continuous_hold_still_persistent():
+    """Eight consecutive steps at one f0 across a track change:
+    the persistent bar is unchanged by the hold block -- a
+    >= 8-step hold that survives a change is persistent, and
+    the evidence pins the run at 8 steps / 240 s."""
+    loop = _audio_loop(58.3)
+    obs = [_audio_obs(58.3, title="Track A") for _ in range(4)]
+    obs += [_audio_obs(58.3, title="Track B") for _ in range(4)]
+    _run_loop_to_end(loop, obs)
+    verdict = decide_verdict(loop)
+    assert verdict["verdict"] == "persistent"
+    assert verdict["evidence"]["longest_run_steps"] == 8
+    assert verdict["evidence"]["longest_run_s"] == 240.0
+
+
+def test_five_step_continuous_hold_is_unclassified():
+    """Five consecutive steps at one f0 across a track change:
+    below the >= 8 persistent bar, above the >= 3 hold block.
+    It survives the change, so it is not music; it has not
+    held long enough to be persistent. Unclassified."""
+    loop = _audio_loop(58.3)
+    obs = [_audio_obs(58.3, title="Track A") for _ in range(3)]
+    obs += [_audio_obs(58.3, title="Track B") for _ in range(2)]
+    obs += [_audio_obs(present=False) for _ in range(4)]
+    _run_loop_to_end(loop, obs)
+    verdict = decide_verdict(loop)
+    assert verdict["verdict"] == "unclassified"
+    assert verdict["evidence"]["present_steps"] == 5
+    assert verdict["evidence"]["longest_run_steps"] == 5
+    assert verdict["evidence"]["longest_run_s"] == 150.0
+    assert verdict["evidence"]["survived_provenance_change"] is True
 
 
 # ---------------------------------------------------------------------------
