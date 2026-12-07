@@ -1,0 +1,38 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 12px; background: #101418; color: #e8e4d8;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  max-width: 640px; margin-left: auto; margin-right: auto;
+}
+h1 { font-size: 20px; margin: 4px 0 2px; }
+.sub { color: #b8b2a0; font-size: 13px; margin: 0 0 8px; }
+.sig { font-size: 17px; letter-spacing: 1px; color: #ffd98a; word-break: break-all; margin: 6px 0; }
+.badge {
+  display: inline-block; background: #3a2f14; color: #ffd98a; border: 1px solid #8a6d2f;
+  border-radius: 999px; padding: 2px 10px; font-size: 12px; margin: 2px 4px 2px 0;
+}
+canvas {
+  width: 100%; height: auto; display: block; background: #171d24;
+  border: 1px solid #39424e; border-radius: 10px; touch-action: manipulation;
+}
+.controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+button, select {
+  min-height: 48px; padding: 10px 14px; font-size: 15px; border-radius: 10px;
+  border: 1px solid #4a5563; background: #232c36; color: #f2eee2; cursor: pointer;
+}
+button:active { background: #31404f; }
+button.primary { background: #5a4514; border-color: #a37f2c; }
+.panel {
+  background: #171d24; border: 1px solid #39424e; border-radius: 10px;
+  padding: 10px 12px; margin: 10px 0; font-size: 14px;
+}
+.panel h2 { font-size: 15px; margin: 0 0 6px; color: #ffd98a; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2b333d; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.legend { font-size: 12px; color: #b8b2a0; line-height: 1.7; }
+.legend b { color: #e8e4d8; }
+#phase { font-size: 16px; color: #ffd98a; min-height: 22px; }
+label { font-size: 13px; color: #b8b2a0; display: flex; align-items: center; gap: 6px; }
+input[type="checkbox"] { width: 22px; height: 22px; }

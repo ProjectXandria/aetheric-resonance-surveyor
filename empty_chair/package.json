@@ -1,0 +1,12 @@
+{
+  "description": "Staged local Empty Chair labyrinth prototype. Synthetic input only. No live ARS wiring, no transmission.",
+  "name": "empty-chair-labyrinth",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build-html.js",
+    "calibrate": "node tools/calibrate.js 200 320",
+    "test": "node tests/run-tests.js && node tests/run-phase2-tests.js",
+    "ars-context": "node tools/ars-context.js"
+  },
+  "version": "0.1.0"
+}
