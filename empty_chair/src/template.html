@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Empty Chair Labyrinth (staged local prototype)</title>
+<style>
+/*__STYLE__*/
+</style>
+</head>
+<body>
+<h1>Empty Chair Labyrinth</h1>
+<p class="sub">Staged local prototype. Synthetic input only. No live sensors, no transmission, no contact claims.</p>
+<div>
+  <span class="badge">SYNTHETIC DATA</span>
+  <span class="badge">NO NETWORK CALLS</span>
+  <span class="badge">DESIGN PROTOTYPE</span>
+</div>
+<div class="sig" id="signature"></div>
+<div id="phase">Ready. Pick a run.</div>
+<canvas id="board" width="760" height="760" aria-label="Labyrinth board"></canvas>
+<div class="controls">
+  <button class="primary" id="btnGuest">Run synthetic guest session</button>
+  <button id="btnNoise">Run synthetic noise session</button>
+  <button id="btnCompare">Run comparison (guest / noise / sham / null / ghosts)</button>
+  <button id="btnPlay">Pause</button>
+  <button id="btnReset">Reset</button>
+  <button id="btnReveal" hidden>Reveal sealed result</button>
+</div>
+<div class="controls">
+  <label>Watcher
+    <select id="watcher">
+      <option value="keel_automated">KEEL automated</option>
+      <option value="skit_live">Skit live</option>
+      <option value="nobody_sealed">Nobody, sealed review</option>
+    </select>
+  </label>
+  <label>Seed <input type="text" id="seed" value="phone-seed-1" size="14"></label>
+  <label><input type="checkbox" id="wallProbe"> Wall-change probe open (east loop)</label>
+</div>
+<div class="panel">
+  <h2>Scores (composite v0.1, synthetic only)</h2>
+  <div id="scores">No run yet.</div>
+  <p class="legend">Composite disclosure: the composite can be farmed by goal-directed
+  wandering and a lucky rate-matched null can overlap weaker runs. Null verbs are drawn
+  independently from the synthetic guest marginal verb rates; only marginal rates match,
+  sequence does not. One session cannot carry a claim.</p>
+</div>
+<div class="panel">
+  <h2>Map and gates</h2>
+  <div id="mapinfo"></div>
+  <div class="legend">
+    <b>Gold triangle</b> Walker. <b>Trail</b> path walked. <b>Heart</b> signature heart at center north.
+    <b>Grey figure</b> second empty body, inert. <b>Open circle</b> empty place for the Walker.
+    The Walker cannot occupy the heart or second-body cells. Center has four entrances:
+    north, west, east, and south through the south entrance hall.
+    Landmarks: Mirror NW, Jam NE, Plinth W, Tone Stones E, Garden SW, Structure SE.
+    Rest corner by spawn, south. Only driving-eligible channels with reviewed gate
+    evidence may steer the live Walker; synthetic channels are synthetic_only, a
+    simulation exemption with zero gates earned, and the live ARS placeholder is
+    candidate status and blocked in software. Signature forms shown during phases are
+    simulated presentation labels only; nothing is transmitted.
+  </div>
+</div>
+<script>
+/*__CORE__*/
+</script>
+<script>
+/*__UI__*/
+</script>
+</body>
+</html>

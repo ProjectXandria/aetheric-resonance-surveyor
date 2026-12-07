@@ -1,0 +1,8 @@
+{"pass_id":"fixture-pass-1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"noaa_geomag","metrics":{"kp_latest":2.0,"kp_jump":0.3,"fixture":true},"anomaly_flag":false,"offline":false}
+{"pass_id":"fixture-pass-1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"usgs_seismic","metrics":{"recent_count":4,"rate_zscore":1.2,"fixture":true},"anomaly_flag":false,"offline":false}
+{"pass_id":"fixture-pass-1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"radio_stream","metrics":{"now_playing":"FIXTURE TITLE MUST NOT BE COPIED","perfection":{"verdict":"structured"},"fixture":true},"anomaly_flag":true,"offline":false}
+{"pass_id":"fixture-pass-1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"ibm_quantum","metrics":{"error":"fixture offline","fixture":true},"anomaly_flag":false,"offline":true}
+{"pass_id":"fixture-pass-2","timestamp_utc":"2026-12-07T08:45:00Z","channel":"noaa_geomag","metrics":{"kp_latest":2.3,"kp_jump":2.8,"fixture":true},"anomaly_flag":true,"offline":false}
+{"pass_id":"fixture-pass-2","timestamp_utc":"2026-12-07T08:45:00Z","channel":"usgs_seismic","metrics":{"recent_count":9,"rate_zscore":3.1,"fixture":true},"anomaly_flag":true,"offline":false}
+{"pass_id":"fixture-pass-2","timestamp_utc":"2026-12-07T08:45:00Z","channel":"tomsk_schumann","metrics":{"z":0.4,"stale":true,"fixture":true},"anomaly_flag":false,"offline":false}
+{"pass_id":"fixture-pass-2","timestamp_utc":"2026-12-07T08:45:00Z","channel":"live_rng","metrics":{"max_abs_z":1.1,"synthetic":false,"fixture":true},"anomaly_flag":false,"offline":false}
