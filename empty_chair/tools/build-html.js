@@ -28,7 +28,14 @@ const externalPatterns = [
   [/\bimportScripts\s*\(/, 'importScripts'],
   [/<script[^>]+src\s*=/i, 'external script tag'],
   [/<link\b/i, 'link tag'],
-  [/<img\b/i, 'img tag']
+  [/<img\b/i, 'img tag'],
+  [/<form[^>]+action\s*=\s*["']?(?:https?:)?\/\//i, 'external form action'],
+  [/<form[^>]+action\s*=\s*["']?\s*javascript:/i, 'javascript: form action'],
+  [/<meta[^>]+http-equiv\s*=\s*["']?\s*refresh/i, 'meta refresh'],
+  [/\bimport\s*\(/, 'dynamic import()'],
+  [/\bnew\s+(?:Shared)?Worker\s*\(/, 'Worker construction'],
+  [/<a[^>]+href\s*=\s*["'](?:https?:)?\/\//i, 'external anchor href'],
+  [/<a[^>]+href\s*=\s*["']?\s*javascript:/i, 'javascript: anchor href']
 ];
 for (const [pattern, label] of externalPatterns) {
   if (pattern.test(html)) throw new Error('external reference found in built HTML: ' + label);

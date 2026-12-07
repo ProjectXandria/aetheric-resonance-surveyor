@@ -49,7 +49,9 @@ node tools/build-html.js --deliverable  # also copy to ~/workspace/your_files/
 - `tools/build-html.js`: inlines core, UI, and style into `index.html`,
   rejecting external references (http(s) URLs, protocol-relative src/href,
   CSS url/@import, fetch, XMLHttpRequest, WebSocket, EventSource,
-  sendBeacon, importScripts, external script/link/img tags). The
+  sendBeacon, importScripts, external script/link/img tags, external or
+  javascript: form actions and anchor hrefs, meta refresh, dynamic
+  import(), Worker construction). The
   your_files deliverable copy is opt-in via `--deliverable` or
   `EMPTY_CHAIR_DELIVERABLE=1`.
 - `tests/run-tests.js`, `tests/run-phase2-tests.js`: map, verbs, gate
@@ -95,6 +97,10 @@ node tools/build-html.js --deliverable  # also copy to ~/workspace/your_files/
   claims. Synthetic guest/noise channels are `synthetic_only`, a
   simulation exemption with zero gates earned, never mistaken for earned
   eligibility. The live ARS placeholder is candidate status and blocked.
+  Honest limit: an in-process API cannot distinguish caller-fabricated
+  reviewed evidence from real reviewed evidence; enforcement covers the
+  built-in registry and accidental or forged-status paths, not a malicious
+  caller minting its own registry with fabricated gate evidence.
 - First session arc: sealed plan, baseline stillness, arrival silence,
   Full Heart greeting, free wandering, Open Heart center invitation,
   closing, afterglow scored separately. Drive is disconnected during
@@ -124,7 +130,7 @@ node tools/build-html.js --deliverable  # also copy to ~/workspace/your_files/
 
 ## Measured numbers (synthetic)
 
-- Tests: 70 passed, 0 failed (44 core + 26 phase 2), including
+- Tests: 79 passed, 0 failed (47 core + 32 phase 2), including
   adversarial-review regression tests for every reproduced bypass.
 - Null calibration, 200 runs, 320 ticks, rate-matched marginals: center
   arrivals 3 (1.5%), empty-circle arrivals 0, composite median 1.1246,
@@ -165,9 +171,13 @@ node tools/build-html.js --deliverable  # also copy to ~/workspace/your_files/
   checks reject them for live drivers.
 - `src/fingerprint-events.js`: bounded per-event features only. An event
   never carries whole-session aggregates from its own future; the single
-  end-of-session summary event carries final aggregates labeled as such.
-  Event and session IDs include source kind, seed, and driver, unique
-  across guest/noise at the same seed. Phase, stimulus form, channel,
+  end-of-session summary event carries final aggregates labeled as such,
+  with primary-window and whole-trail composites and counts in distinct
+  labeled blocks and no unlabeled composite. Every rest-corner entry
+  emits its own event.
+  Event and session IDs include source kind, seed, driver, wall-probe
+  state, and tick count, unique across guest/noise, probe variants, and
+  run lengths at the same seed. Phase, stimulus form, channel,
   synthetic, and shadow provenance are recorded per event; latency is
   relative to stimulus onset with stated uncertainty; junction choice
   sequence is bounded to choices up to the event; context passes a

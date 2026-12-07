@@ -460,9 +460,11 @@
     if (DRIVER_KINDS.indexOf(kind) < 0) throw new Error('unknown driver kind: ' + kind);
     var channelId = opts.channelId || null;
     var channelEntry = null;
+    var channelRegistry = null;
     if (kind === 'threshold_live') {
       if (!channelId) throw new Error('threshold_live driver requires a channelId (gate enforcement)');
-      channelEntry = assertDrivingEligible(channelId, opts.registry);
+      channelRegistry = opts.registry || CHANNELS;
+      channelEntry = assertDrivingEligible(channelId, channelRegistry);
     }
     var rng = makeRng(opts.seed || (kind + '-seed'));
     var verbDistribution = null;
@@ -471,7 +473,7 @@
         opts.verbDistribution || guestVerbDistribution(opts.ticks || 320, opts.wallProbeOpen));
     }
     var driver = {
-      kind: kind, channelId: channelId,
+      kind: kind, channelId: channelId, registry: channelRegistry,
       live: kind === 'threshold_live',
       silent: kind !== 'threshold_live',
       synthetic: channelEntry ? channelEntry.synthetic === true : null,
@@ -665,6 +667,14 @@
     opts = opts || {};
     var watcher = opts.watcherMode || 'keel_automated';
     if (WATCHER_MODES.indexOf(watcher) < 0) throw new Error('unknown watcher mode: ' + watcher);
+    // scoreWalker always uses the frozen global SCORING_CONFIG, so sealing
+    // any other config would seal a lie. Reject non-default configs rather
+    // than pretending they will be threaded through scoring.
+    if (opts.scoringConfig !== undefined &&
+        canonicalStringify(opts.scoringConfig) !== canonicalStringify(SCORING_CONFIG)) {
+      throw new Error('non-default scoringConfig is not supported: scoring uses frozen ' +
+        SCORING_CONFIG.version + ' (plan seal must match scoring)');
+    }
     return {
       version: 'empty-chair-first-session-v0.2',
       codeVersion: CODE_VERSION,
@@ -683,7 +693,7 @@
       signaturePresentation: 'simulated presentation label and timing only; no transmission',
       mapRows: MAP_ROWS.slice(),
       wallProbeOpen: !!opts.wallProbeOpen,
-      scoringConfig: opts.scoringConfig || SCORING_CONFIG,
+      scoringConfig: SCORING_CONFIG,
       stopRules: STOP_RULES.slice(),
       nullMatching: 'iid sampling from synthetic guest marginal verb distribution over the same tick count'
     };
@@ -797,6 +807,12 @@
   function scoreWalker(walker, opts) {
     opts = opts || {};
     var phases = opts.phases || null;
+    if (phases !== null && !Array.isArray(phases)) {
+      throw new Error('scoreWalker phases must be an array of phase ids, got ' + typeof phases);
+    }
+    if (phases && phases.some(function (p) { return typeof p !== 'string'; })) {
+      throw new Error('scoreWalker phases must be an array of phase id strings');
+    }
     var scored = walker.trail.filter(function (t) {
       return !phases || phases.indexOf(t.phase) >= 0;
     });
@@ -881,6 +897,11 @@
     }
     if (opts.live && !driver.live) {
       throw new Error('shadow driver ' + driver.kind + ' may not run as live (gate enforcement)');
+    }
+    // Eligibility is rechecked per run, not only at driver creation: a
+    // channel demoted after its driver was minted must not keep driving.
+    if (driver.live) {
+      assertDrivingEligible(driver.channelId, driver.registry || CHANNELS);
     }
     if (!Array.isArray(samples)) throw new Error('runStream requires a samples array');
     var walker = createWalker({ wallProbeOpen: opts.wallProbeOpen, phase: opts.phase });

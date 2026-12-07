@@ -88,11 +88,16 @@
     ctx.closePath(); ctx.fill();
   }
 
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
   function scoreTable(rows) {
     var html = '<table><tr><th>Run</th><th class="num">Composite</th><th class="num">Center</th>' +
       '<th class="num">Empty circle</th><th class="num">Steps</th><th class="num">Collisions</th></tr>';
     rows.forEach(function (r) {
-      html += '<tr><td>' + r.name + '</td><td class="num">' + r.score.composite.toFixed(3) +
+      html += '<tr><td>' + escapeHtml(r.name) + '</td><td class="num">' + r.score.composite.toFixed(3) +
         '</td><td class="num">' + (r.score.centerEntered ? 'yes' : 'no') +
         '</td><td class="num">' + (r.score.emptyCircle ? 'yes' : 'no') +
         '</td><td class="num">' + r.score.steps +
@@ -138,8 +143,10 @@
   }
   // Nobody-sealed watcher mode: result stays sealed, nothing animates or
   // scores on screen, until the explicit reveal action.
-  function present(label, showFn) {
-    if (watcher() === 'nobody_sealed') {
+  function present(label, showFn, runWatcher) {
+    // Watcher is captured at run time. Changing the select before reveal
+    // must not relabel (or unseal) a run that was sealed under another mode.
+    if (runWatcher === 'nobody_sealed') {
       pendingReveal = showFn;
       stopAnim();
       currentWalker = C.createWalker({ wallProbeOpen: wallProbeOpen });
@@ -156,11 +163,12 @@
     wallProbeOpen = document.getElementById('wallProbe').checked;
     lockWallProbe();
     var runSeed = seed();
-    var run = C.runFirstSession(runSeed, kind, { watcherMode: watcher(), wallProbeOpen: wallProbeOpen });
+    var runWatcher = watcher();
+    var run = C.runFirstSession(runSeed, kind, { watcherMode: runWatcher, wallProbeOpen: wallProbeOpen });
     present('SYNTHETIC ' + kind + ' session', function () {
       currentWalker = run.walker;
       phaseEl.textContent = 'SYNTHETIC ' + kind + ' session | seed ' + runSeed +
-        ' | watcher: ' + watcher() +
+        ' | watcher: ' + runWatcher +
         ' | plan hash ' + run.session.planHash + ' | log chain ' + (run.hashChain.ok ? 'verified' : 'BROKEN');
       scoresEl.innerHTML = scoreTable([{ name: 'SYNTHETIC ' + kind + ' first session', score: run.score }]) +
         '<p class="legend">Primary window: free wandering + Open Heart invitation only. ' +
@@ -168,7 +176,7 @@
         ' | landmark zones visited in window: ' + run.score.landmarkZonesVisited +
         ' | path entropy: ' + run.score.pathEntropy + '</p>';
       animate(run.walker, 'SYNTHETIC ' + kind + ' seed ' + runSeed);
-    });
+    }, runWatcher);
   }
 
   document.getElementById('btnGuest').addEventListener('click', function () { runSession('guest'); });
@@ -177,17 +185,18 @@
     wallProbeOpen = document.getElementById('wallProbe').checked;
     lockWallProbe();
     var runSeed = seed();
+    var runWatcher = watcher();
     var cmp = C.runComparison(runSeed, 320, { wallProbeOpen: wallProbeOpen });
     present('Comparison', function () {
       var rows = Object.keys(cmp.results).map(function (k) { return cmp.results[k]; });
       scoresEl.innerHTML = scoreTable(rows) +
-        '<p class="legend">Seed ' + runSeed + '. All runs synthetic. Ghosts are silent and scored ' +
+        '<p class="legend">Seed ' + escapeHtml(runSeed) + '. All runs synthetic. Ghosts are silent and scored ' +
         'counterfactually. Sham twin walks permuted guest input. Null is rate-matched in ' +
         'marginal verb rates only; a lucky null can overlap weaker runs.</p>';
       currentWalker = cmp.results.live_guest.walker;
       phaseEl.textContent = 'Comparison complete, seed ' + runSeed + '. Animating SYNTHETIC guest trail.';
       animate(currentWalker, 'SYNTHETIC guest comparison seed ' + runSeed);
-    });
+    }, runWatcher);
   });
   document.getElementById('btnReveal').addEventListener('click', function () {
     this.hidden = true;

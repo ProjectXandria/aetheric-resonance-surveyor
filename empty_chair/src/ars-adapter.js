@@ -129,6 +129,7 @@
     });
     var channels = Object.create(null);
     var duplicateChannels = [];
+    var undatedChannels = [];
     var syntheticFixture = false;
     if (best) {
       best.records.forEach(function (r) {
@@ -136,12 +137,18 @@
         var prev = channels[r.channel];
         var duplicateCount = prev ? (prev.duplicateCount || 1) + 1 : 1;
         if (prev && duplicateChannels.indexOf(r.channel) < 0) duplicateChannels.push(r.channel);
+        // An undated record can join a dated pass by pass_id; it must be
+        // flagged, never silently presented as timestamped.
+        var undated = r.timestamp_ms === null;
+        if (undated && undatedChannels.indexOf(r.channel) < 0) undatedChannels.push(r.channel);
         channels[r.channel] = {
           offline: r.offline, anomaly_flag: r.anomaly_flag, stale: r.stale,
           error: r.error, synthetic: r.synthetic, fixture: r.fixture,
           signal: r.signal, signalKey: r.signalKey,
+          timestamp_utc: r.timestamp_utc,
+          undated: undated, missingTimestamp: undated,
           duplicate: duplicateCount > 1, duplicateCount: duplicateCount,
-          missing: r.offline || r.error || r.stale || r.signal === null
+          missing: r.offline || r.error || r.stale || r.signal === null || undated
         };
       });
     }
@@ -152,6 +159,7 @@
       channelCount: Object.keys(channels).length,
       channels: channels,
       duplicateChannels: duplicateChannels,
+      undatedChannels: undatedChannels,
       ungroupedRecords: ungrouped,
       futureDatedRecords: futureDated,
       syntheticFixture: syntheticFixture,
@@ -179,6 +187,7 @@
         synthetic: false,
         syntheticFixture: snapshot.syntheticFixture === true,
         offline: ch.offline, stale: ch.stale, error: ch.error, missing: ch.missing,
+        undated: ch.undated === true, missingTimestamp: ch.missingTimestamp === true,
         evidence: 'Present in metrics archive snapshot. No gate evidence evaluated yet.'
       };
     });

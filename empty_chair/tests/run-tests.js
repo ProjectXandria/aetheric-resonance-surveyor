@@ -367,6 +367,40 @@ test('REGRESSION hash chain genesis binding, empty rejection, anchors', () => {
     expectedLength: run.anchor.length, expectedFinalHash: run.anchor.finalHash }).ok, false);
 });
 
+// --- Fix wave 2 regressions ---
+test('REGRESSION buildPlan rejects non-default scoringConfig seal', () => {
+  const altered = JSON.parse(JSON.stringify(C.SCORING_CONFIG));
+  altered.weights.displacement = 99;
+  assert.throws(() => C.buildPlan({ scoringConfig: altered }), /non-default scoringConfig/);
+  assert.throws(() => C.buildPlan({ scoringConfig: { version: 'other' } }), /non-default scoringConfig/);
+  const identical = JSON.parse(JSON.stringify(C.SCORING_CONFIG));
+  const plan = C.buildPlan({ scoringConfig: identical });
+  assert.strictEqual(plan.scoringConfig, C.SCORING_CONFIG);
+});
+test('REGRESSION demotion after driver creation blocks runStream', () => {
+  const registry = { chan: { label: 'x', status: 'synthetic_only', gatesPassed: 0,
+    gateEvidence: [], synthetic: true, syntheticExemption: true } };
+  const driver = C.createDriver('threshold_live', { channelId: 'chan', registry });
+  const samples = [{ tick: 0, source: 'chan', synthetic: true, step: 0.95, turnLeft: 0, turnRight: 0, look: 0 }];
+  assert.ok(C.runStream(driver, samples, { live: true }));
+  registry.chan.status = 'candidate'; // demoted after creation
+  registry.chan.syntheticExemption = false;
+  assert.throws(() => C.runStream(driver, samples, { live: true }), /may not drive/);
+  const realRegistry = { real: { label: 'r', status: 'driving_eligible', gatesPassed: 9,
+    synthetic: false, gateEvidence: C.GATE_NAMES.map(g => ({ gate: g, reviewed: true, evidence: 'r-' + g })) } };
+  const realDriver = C.createDriver('threshold_live', { channelId: 'real', registry: realRegistry });
+  realRegistry.real.status = 'contingent';
+  assert.throws(() => C.runStream(realDriver,
+    [{ tick: 0, source: 'real', synthetic: false, step: 0.95, turnLeft: 0, turnRight: 0, look: 0 }],
+    { live: true }), /may not drive/);
+});
+test('REGRESSION scoreWalker phases must be an array, not a string', () => {
+  const w = C.createWalker({});
+  assert.throws(() => C.scoreWalker(w, { phases: 'free_wandering' }), /must be an array/);
+  assert.throws(() => C.scoreWalker(w, { phases: [42] }), /phase id strings/);
+  assert.ok(C.scoreWalker(w, { phases: ['free_wandering'] }));
+  assert.ok(C.scoreWalker(w, {}));
+});
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + (passed + failed) + ' total');
 process.exit(failed ? 1 : 0);

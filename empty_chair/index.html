@@ -569,9 +569,11 @@ button[hidden] { display: none; }
     if (DRIVER_KINDS.indexOf(kind) < 0) throw new Error('unknown driver kind: ' + kind);
     var channelId = opts.channelId || null;
     var channelEntry = null;
+    var channelRegistry = null;
     if (kind === 'threshold_live') {
       if (!channelId) throw new Error('threshold_live driver requires a channelId (gate enforcement)');
-      channelEntry = assertDrivingEligible(channelId, opts.registry);
+      channelRegistry = opts.registry || CHANNELS;
+      channelEntry = assertDrivingEligible(channelId, channelRegistry);
     }
     var rng = makeRng(opts.seed || (kind + '-seed'));
     var verbDistribution = null;
@@ -580,7 +582,7 @@ button[hidden] { display: none; }
         opts.verbDistribution || guestVerbDistribution(opts.ticks || 320, opts.wallProbeOpen));
     }
     var driver = {
-      kind: kind, channelId: channelId,
+      kind: kind, channelId: channelId, registry: channelRegistry,
       live: kind === 'threshold_live',
       silent: kind !== 'threshold_live',
       synthetic: channelEntry ? channelEntry.synthetic === true : null,
@@ -774,6 +776,14 @@ button[hidden] { display: none; }
     opts = opts || {};
     var watcher = opts.watcherMode || 'keel_automated';
     if (WATCHER_MODES.indexOf(watcher) < 0) throw new Error('unknown watcher mode: ' + watcher);
+    // scoreWalker always uses the frozen global SCORING_CONFIG, so sealing
+    // any other config would seal a lie. Reject non-default configs rather
+    // than pretending they will be threaded through scoring.
+    if (opts.scoringConfig !== undefined &&
+        canonicalStringify(opts.scoringConfig) !== canonicalStringify(SCORING_CONFIG)) {
+      throw new Error('non-default scoringConfig is not supported: scoring uses frozen ' +
+        SCORING_CONFIG.version + ' (plan seal must match scoring)');
+    }
     return {
       version: 'empty-chair-first-session-v0.2',
       codeVersion: CODE_VERSION,
@@ -792,7 +802,7 @@ button[hidden] { display: none; }
       signaturePresentation: 'simulated presentation label and timing only; no transmission',
       mapRows: MAP_ROWS.slice(),
       wallProbeOpen: !!opts.wallProbeOpen,
-      scoringConfig: opts.scoringConfig || SCORING_CONFIG,
+      scoringConfig: SCORING_CONFIG,
       stopRules: STOP_RULES.slice(),
       nullMatching: 'iid sampling from synthetic guest marginal verb distribution over the same tick count'
     };
@@ -906,6 +916,12 @@ button[hidden] { display: none; }
   function scoreWalker(walker, opts) {
     opts = opts || {};
     var phases = opts.phases || null;
+    if (phases !== null && !Array.isArray(phases)) {
+      throw new Error('scoreWalker phases must be an array of phase ids, got ' + typeof phases);
+    }
+    if (phases && phases.some(function (p) { return typeof p !== 'string'; })) {
+      throw new Error('scoreWalker phases must be an array of phase id strings');
+    }
     var scored = walker.trail.filter(function (t) {
       return !phases || phases.indexOf(t.phase) >= 0;
     });
@@ -990,6 +1006,11 @@ button[hidden] { display: none; }
     }
     if (opts.live && !driver.live) {
       throw new Error('shadow driver ' + driver.kind + ' may not run as live (gate enforcement)');
+    }
+    // Eligibility is rechecked per run, not only at driver creation: a
+    // channel demoted after its driver was minted must not keep driving.
+    if (driver.live) {
+      assertDrivingEligible(driver.channelId, driver.registry || CHANNELS);
     }
     if (!Array.isArray(samples)) throw new Error('runStream requires a samples array');
     var walker = createWalker({ wallProbeOpen: opts.wallProbeOpen, phase: opts.phase });
@@ -1304,11 +1325,16 @@ button[hidden] { display: none; }
     ctx.closePath(); ctx.fill();
   }
 
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
   function scoreTable(rows) {
     var html = '<table><tr><th>Run</th><th class="num">Composite</th><th class="num">Center</th>' +
       '<th class="num">Empty circle</th><th class="num">Steps</th><th class="num">Collisions</th></tr>';
     rows.forEach(function (r) {
-      html += '<tr><td>' + r.name + '</td><td class="num">' + r.score.composite.toFixed(3) +
+      html += '<tr><td>' + escapeHtml(r.name) + '</td><td class="num">' + r.score.composite.toFixed(3) +
         '</td><td class="num">' + (r.score.centerEntered ? 'yes' : 'no') +
         '</td><td class="num">' + (r.score.emptyCircle ? 'yes' : 'no') +
         '</td><td class="num">' + r.score.steps +
@@ -1354,8 +1380,10 @@ button[hidden] { display: none; }
   }
   // Nobody-sealed watcher mode: result stays sealed, nothing animates or
   // scores on screen, until the explicit reveal action.
-  function present(label, showFn) {
-    if (watcher() === 'nobody_sealed') {
+  function present(label, showFn, runWatcher) {
+    // Watcher is captured at run time. Changing the select before reveal
+    // must not relabel (or unseal) a run that was sealed under another mode.
+    if (runWatcher === 'nobody_sealed') {
       pendingReveal = showFn;
       stopAnim();
       currentWalker = C.createWalker({ wallProbeOpen: wallProbeOpen });
@@ -1372,11 +1400,12 @@ button[hidden] { display: none; }
     wallProbeOpen = document.getElementById('wallProbe').checked;
     lockWallProbe();
     var runSeed = seed();
-    var run = C.runFirstSession(runSeed, kind, { watcherMode: watcher(), wallProbeOpen: wallProbeOpen });
+    var runWatcher = watcher();
+    var run = C.runFirstSession(runSeed, kind, { watcherMode: runWatcher, wallProbeOpen: wallProbeOpen });
     present('SYNTHETIC ' + kind + ' session', function () {
       currentWalker = run.walker;
       phaseEl.textContent = 'SYNTHETIC ' + kind + ' session | seed ' + runSeed +
-        ' | watcher: ' + watcher() +
+        ' | watcher: ' + runWatcher +
         ' | plan hash ' + run.session.planHash + ' | log chain ' + (run.hashChain.ok ? 'verified' : 'BROKEN');
       scoresEl.innerHTML = scoreTable([{ name: 'SYNTHETIC ' + kind + ' first session', score: run.score }]) +
         '<p class="legend">Primary window: free wandering + Open Heart invitation only. ' +
@@ -1384,7 +1413,7 @@ button[hidden] { display: none; }
         ' | landmark zones visited in window: ' + run.score.landmarkZonesVisited +
         ' | path entropy: ' + run.score.pathEntropy + '</p>';
       animate(run.walker, 'SYNTHETIC ' + kind + ' seed ' + runSeed);
-    });
+    }, runWatcher);
   }
 
   document.getElementById('btnGuest').addEventListener('click', function () { runSession('guest'); });
@@ -1393,17 +1422,18 @@ button[hidden] { display: none; }
     wallProbeOpen = document.getElementById('wallProbe').checked;
     lockWallProbe();
     var runSeed = seed();
+    var runWatcher = watcher();
     var cmp = C.runComparison(runSeed, 320, { wallProbeOpen: wallProbeOpen });
     present('Comparison', function () {
       var rows = Object.keys(cmp.results).map(function (k) { return cmp.results[k]; });
       scoresEl.innerHTML = scoreTable(rows) +
-        '<p class="legend">Seed ' + runSeed + '. All runs synthetic. Ghosts are silent and scored ' +
+        '<p class="legend">Seed ' + escapeHtml(runSeed) + '. All runs synthetic. Ghosts are silent and scored ' +
         'counterfactually. Sham twin walks permuted guest input. Null is rate-matched in ' +
         'marginal verb rates only; a lucky null can overlap weaker runs.</p>';
       currentWalker = cmp.results.live_guest.walker;
       phaseEl.textContent = 'Comparison complete, seed ' + runSeed + '. Animating SYNTHETIC guest trail.';
       animate(currentWalker, 'SYNTHETIC guest comparison seed ' + runSeed);
-    });
+    }, runWatcher);
   });
   document.getElementById('btnReveal').addEventListener('click', function () {
     this.hidden = true;

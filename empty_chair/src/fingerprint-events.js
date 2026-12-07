@@ -40,6 +40,7 @@
   // Context whitelist: only named scalar fields survive. Free text and any
   // unlisted key are dropped, whatever the caller passes in.
   var CONTEXT_CHANNEL_KEYS = ['offline','anomaly_flag','stale','error','missing',
+    'undated','missingTimestamp',
     'synthetic','fixture','duplicate','duplicateCount','signal','signalKey'];
   function sanitizeContext(ctx) {
     if (!ctx || typeof ctx !== 'object') return null;
@@ -79,16 +80,32 @@
   }
   function emitEvents(run, opts) {
     opts = opts || {};
+    if (!run || !run.walker || !Array.isArray(run.walker.trail)) {
+      throw new Error('emitEvents requires run.walker with a trail array');
+    }
     var walker = run.walker;
+    if (walker.trail.length === 0) return [];
     var sourceKind = run.sourceKind || opts.sourceKind || 'synthetic';
     var seed = run.seed === undefined ? (opts.seed || 'synthetic') : run.seed;
     var driverKind = run.driverKind || opts.driverKind || 'threshold_live';
     var channelId = run.channelId || opts.channelId || null;
     var isShadow = driverKind !== 'threshold_live' || run.shadowWalker === true;
+    // Derived IDs must distinguish world variant and run length: the same
+    // seed with the wall probe open vs closed, or a different tick count,
+    // is a different run and must not collide in comparison packs.
+    var wallProbeOpen = run.wallProbeOpen !== undefined ? run.wallProbeOpen
+      : opts.wallProbeOpen !== undefined ? opts.wallProbeOpen
+      : (run.session && run.session.plan) ? run.session.plan.wallProbeOpen
+      : walker.wallProbeOpen;
+    var ticks = run.ticks !== undefined ? run.ticks
+      : opts.ticks !== undefined ? opts.ticks
+      : walker.trail.length - 1;
     var sessionId = opts.sessionId ||
       (run.session && run.session.sessionId) ||
       ('sess_empty_chair_' + sanitizeIdPart(sourceKind) + '_' + sanitizeIdPart(seed) +
-       '_' + sanitizeIdPart(driverKind));
+       '_' + sanitizeIdPart(driverKind) +
+       '_probe-' + (wallProbeOpen ? 'open' : 'closed') +
+       '_ticks-' + sanitizeIdPart(ticks));
     var watcher = (run.session && run.session.plan && run.session.plan.watcherMode) ||
       opts.watcherMode || 'keel_automated';
     var synthetic = run.syntheticOnly !== false && run.synthetic !== false;
@@ -186,7 +203,7 @@
         }
       };
     }
-    var prevZone = null, restEntry = null;
+    var prevZone = null;
     walker.trail.forEach(function (t) {
       var z = C.zoneAt(t.x, t.y);
       if (z && z !== prevZone && C.LANDMARKS.some(function (l) { return l.id === z; })) {
@@ -205,12 +222,12 @@
           }));
         }
       }
-      if (z === 'rest' && prevZone !== 'rest') restEntry = t;
+      // Every rest entry is its own event, not only the last one.
+      if (z === 'rest' && prevZone !== 'rest') {
+        events.push(baseEvent('rest_corner_use', t, {}));
+      }
       prevZone = z;
     });
-    if (restEntry) {
-      events.push(baseEvent('rest_corner_use', restEntry, {}));
-    }
     events.sort(function (a, b) { return a.timestamps.tick - b.timestamps.tick; });
     // Renumber after sort so IDs follow event order.
     events.forEach(function (ev, i) {
@@ -218,9 +235,17 @@
     });
     seq = events.length;
     var last = walker.trail[walker.trail.length - 1];
-    var score = run.score || C.scoreWalker(walker);
-    events.push(baseEvent('session_trail_summary', last, {
-      end_of_session_aggregates: {
+    // Primary-window and whole-trail aggregates are computed and labeled
+    // separately. Mixing a primary-window composite with whole-trail
+    // counts in one unlabeled block is exactly the confusion this avoids.
+    var primaryPhases = C.SCORING_CONFIG.primaryWindowPhases.slice();
+    var primaryScore = C.scoreWalker(walker, { phases: primaryPhases });
+    var wholeScore = C.scoreWalker(walker);
+    function aggregateBlock(score, windowLabel, phases) {
+      return {
+        window: windowLabel,
+        window_phases: phases,
+        window_ticks: score.windowTicks,
         composite: score.composite,
         center_entered: score.centerEntered,
         empty_circle: score.emptyCircle,
@@ -231,9 +256,26 @@
         path_entropy: score.pathEntropy,
         collisions: score.collisions,
         rest_ticks: score.withdrawalRestTicks,
-        afterglow_steps_separate: score.afterglowStepsSeparate,
-        trail_points: walker.trail.length,
-        verb_sequence_hash: C.hashString(walker.trail.map(function (t) { return t.verb; }).join(' '))
+        steps: score.steps, turns: score.turns,
+        looks: score.looks, stops: score.stops,
+        unique_cells: score.uniqueCells
+      };
+    }
+    var wholeBlock = aggregateBlock(wholeScore, 'whole_trail', 'all');
+    wholeBlock.trail_points = walker.trail.length;
+    wholeBlock.afterglow_steps_separate = wholeScore.afterglowStepsSeparate;
+    wholeBlock.verb_sequence_hash =
+      C.hashString(walker.trail.map(function (t) { return t.verb; }).join(' '));
+    events.push(baseEvent('session_trail_summary', last, {
+      end_of_session_aggregates: {
+        window_label: 'primary_window and whole_trail reported distinctly; ' +
+          'no unlabeled composite',
+        composite_primary_window: primaryScore.composite,
+        composite_whole_trail: wholeScore.composite,
+        primary_window: aggregateBlock(primaryScore, 'primary_window', primaryPhases),
+        whole_trail: wholeBlock,
+        wall_probe_open: !!wallProbeOpen,
+        ticks: ticks
       }
     }, true));
     return events;

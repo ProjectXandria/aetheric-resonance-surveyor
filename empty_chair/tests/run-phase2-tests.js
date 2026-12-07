@@ -227,7 +227,8 @@ test('REGRESSION first fingerprint event contains no future aggregates', () => {
   assert.strictEqual(first.features.walker.center_entered_so_far, false);
   const summary = events[events.length - 1];
   assert.strictEqual(summary.event_kind, 'session_trail_summary');
-  assert.ok(summary.features.end_of_session_aggregates.composite > 0);
+  assert.ok(summary.features.end_of_session_aggregates.composite_primary_window > 0);
+  assert.ok(summary.features.end_of_session_aggregates.composite_whole_trail > 0);
   assert.ok(first.raw_hashes[0].startsWith('sha256:'));
   assert.notStrictEqual(first.raw_hashes[0], summary.raw_hashes[0]);
 });
@@ -271,6 +272,92 @@ test('REGRESSION fingerprint context whitelist drops unlisted keys', () => {
   assert.strictEqual(events[0].context.syntheticFixture, true);
 });
 
+// --- Fix wave 2 regressions ---
+test('REGRESSION summary labels primary window vs whole trail distinctly', () => {
+  const run = C.runFirstSession('fp-window', 'guest', {});
+  const events = F.emitEvents(run, {});
+  const agg = events[events.length - 1].features.end_of_session_aggregates;
+  assert.ok(!('composite' in agg), 'no unlabeled composite');
+  assert.strictEqual(agg.composite_primary_window, run.score.composite);
+  assert.strictEqual(agg.primary_window.window, 'primary_window');
+  assert.deepStrictEqual(agg.primary_window.window_phases,
+    ['free_wandering', 'open_heart_invitation']);
+  assert.strictEqual(agg.primary_window.composite, agg.composite_primary_window);
+  assert.strictEqual(agg.whole_trail.window, 'whole_trail');
+  assert.strictEqual(agg.whole_trail.window_phases, 'all');
+  assert.strictEqual(agg.whole_trail.composite, agg.composite_whole_trail);
+  assert.strictEqual(agg.whole_trail.trail_points, run.walker.trail.length);
+  assert.ok(agg.whole_trail.window_ticks > agg.primary_window.window_ticks);
+  assert.ok(!('trail_points' in agg.primary_window));
+});
+test('REGRESSION fingerprint IDs disjoint across wall-probe variants same seed', () => {
+  const closed = C.runComparison('probe-seed', 320, { wallProbeOpen: false });
+  const open = C.runComparison('probe-seed', 320, { wallProbeOpen: true });
+  const a = F.emitEvents(closed.results.live_guest, {});
+  const b = F.emitEvents(open.results.live_guest, {});
+  assert.notStrictEqual(a[0].session_id, b[0].session_id);
+  assert.ok(a[0].session_id.includes('probe-closed'), a[0].session_id);
+  assert.ok(b[0].session_id.includes('probe-open'), b[0].session_id);
+  assert.ok(a[0].session_id.includes('ticks-320'), a[0].session_id);
+  const ids = a.concat(b).map(e => e.event_id);
+  assert.strictEqual(new Set(ids).size, ids.length);
+  const shorter = C.runComparison('probe-seed', 160, { wallProbeOpen: false });
+  const c = F.emitEvents(shorter.results.live_guest, {});
+  assert.notStrictEqual(a[0].session_id, c[0].session_id);
+  assert.ok(c[0].session_id.includes('ticks-160'), c[0].session_id);
+});
+test('REGRESSION rest_corner_use emits every rest entry', () => {
+  const walker = C.createWalker({});
+  walker.trail = [
+    { x: 9, y: 17, dir: 0, tick: 0, verb: 'spawn', phase: null, collision: false, moved: false },
+    { x: 8, y: 17, dir: 3, tick: 1, verb: 'step', phase: null, collision: false, moved: true },
+    { x: 9, y: 17, dir: 1, tick: 2, verb: 'step', phase: null, collision: false, moved: true },
+    { x: 8, y: 17, dir: 3, tick: 3, verb: 'step', phase: null, collision: false, moved: true },
+    { x: 8, y: 16, dir: 0, tick: 4, verb: 'step', phase: null, collision: false, moved: true }
+  ];
+  const events = F.emitEvents(
+    { walker, seed: 'rest-seed', sourceKind: 'guest', driverKind: 'threshold_live',
+      channelId: 'synthetic_guest', syntheticOnly: true }, {});
+  const rests = events.filter(e => e.event_kind === 'rest_corner_use');
+  assert.strictEqual(rests.length, 2);
+  assert.deepStrictEqual(rests.map(e => e.timestamps.tick), [1, 3]);
+});
+test('REGRESSION undated record joining dated snapshot is flagged', () => {
+  const snap = snapOf([
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"dated","metrics":{"z":1}}',
+    '{"pass_id":"p1","channel":"undated","metrics":{"z":2}}',
+    '{"pass_id":"p1","timestamp_utc":"not-a-date","channel":"baddate","metrics":{"z":3}}'
+  ]);
+  assert.strictEqual(snap.pass_id, 'p1');
+  assert.strictEqual(snap.channels.dated.undated, false);
+  assert.strictEqual(snap.channels.dated.missing, false);
+  assert.strictEqual(snap.channels.undated.undated, true);
+  assert.strictEqual(snap.channels.undated.missingTimestamp, true);
+  assert.strictEqual(snap.channels.undated.missing, true);
+  assert.strictEqual(snap.channels.undated.timestamp_utc, null);
+  assert.strictEqual(snap.channels.baddate.undated, true);
+  assert.deepStrictEqual(snap.undatedChannels.sort(), ['baddate', 'undated']);
+  const reg = A.gateRegistryFromSnapshot(snap);
+  assert.strictEqual(reg.ars_undated.undated, true);
+  assert.strictEqual(reg.ars_dated.undated, false);
+});
+test('REGRESSION emitEvents empty trail returns empty array', () => {
+  assert.deepStrictEqual(F.emitEvents({ walker: { trail: [] } }, {}), []);
+  assert.throws(() => F.emitEvents({}, {}), /requires run\.walker/);
+  assert.throws(() => F.emitEvents(null, {}), /requires run\.walker/);
+});
+test('REGRESSION build-html external patterns and UI seed/watcher hardening', () => {
+  const build = fs.readFileSync(path.join(__dirname, '..', 'tools', 'build-html.js'), 'utf8');
+  ['external form action', 'meta refresh', 'dynamic import()',
+   'Worker construction', 'external anchor href'].forEach(label => {
+    assert.ok(build.includes(label), label);
+  });
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui.js'), 'utf8');
+  assert.ok(ui.includes('escapeHtml(runSeed)'), 'seed escaped before innerHTML');
+  assert.ok(ui.includes('runWatcher'), 'watcher captured at run time');
+  assert.ok(!ui.includes("' | watcher: ' + watcher()"), 'reveal label uses captured watcher');
+  assert.ok(ui.includes('runWatcher === \'nobody_sealed\''), 'seal check uses captured watcher');
+});
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + (passed + failed) + ' total');
 process.exit(failed ? 1 : 0);
