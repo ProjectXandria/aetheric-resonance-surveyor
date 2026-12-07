@@ -14,6 +14,7 @@ function test(name, fn) {
   catch (e) { failed++; console.log('FAIL', name, '-', e.message); }
 }
 
+const NOW = { nowUtc: '2026-12-07T09:00:00Z' };
 const fixtureText = fs.readFileSync(
   path.join(__dirname, '..', 'fixtures', 'ars-metrics-fixture.jsonl'), 'utf8');
 
@@ -35,7 +36,7 @@ test('adapter whitelists fields and drops free text', () => {
   assert.ok(!JSON.stringify(parsed).includes('FIXTURE TITLE'));
 });
 test('latest snapshot picks latest pass and marks missing honestly', () => {
-  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture');
+  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture', NOW);
   assert.strictEqual(snap.pass_id, 'fixture-pass-2');
   assert.strictEqual(snap.channelCount, 4);
   assert.strictEqual(snap.contextOnly, true);
@@ -43,7 +44,7 @@ test('latest snapshot picks latest pass and marks missing honestly', () => {
   assert.strictEqual(snap.channels.noaa_geomag.signal, 2.8);
 });
 test('gate registry: real channels candidate, zero gates, none driving-eligible', () => {
-  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture');
+  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture', NOW);
   const reg = A.gateRegistryFromSnapshot(snap);
   const names = Object.keys(reg);
   assert.ok(names.length >= 4);
@@ -58,7 +59,7 @@ test('core gate enforcement still blocks live ARS placeholder', () => {
   assert.throws(() => C.createLiveDriver('live_ars_placeholder'), /may not drive/);
 });
 test('shadow sample from ARS context is labeled not driving-eligible', () => {
-  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture');
+  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture', NOW);
   const s = A.shadowSampleFromSnapshot(snap, 3);
   assert.strictEqual(s.contextOnly, true);
   assert.strictEqual(s.drivingEligible, false);
@@ -69,7 +70,7 @@ test('shadow sample from ARS context is labeled not driving-eligible', () => {
 });
 test('fingerprint events carry spec envelope fields', () => {
   const run = C.runFirstSession('fp-seed', 'guest', {});
-  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture');
+  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture', NOW);
   const events = F.emitEvents(run, { arsContext: snap });
   assert.ok(events.length >= 5);
   events.forEach(ev => {
@@ -78,7 +79,9 @@ test('fingerprint events carry spec envelope fields', () => {
     assert.ok(ev.stimulus.watcher);
     assert.ok(ev.features && ev.features.walker);
     assert.ok(Array.isArray(ev.raw_hashes) && ev.raw_hashes.length === 1);
-    assert.strictEqual(ev.assignment.status, 'unassigned_pending_pipeline');
+    assert.strictEqual(ev.assignment.status, 'pending_unassigned');
+    assert.strictEqual(ev.assignment.spec_status, 'non_spec_pending');
+    assert.strictEqual(ev.mundane_library.status, 'pending_not_scored');
     assert.strictEqual(ev.assignment.mundane, null);
     assert.strictEqual(ev.context_is_identity, false);
     assert.strictEqual(ev.driver.merged_into_live, false);
@@ -111,6 +114,163 @@ test('event emission is deterministic for same run', () => {
   const b = JSON.stringify(F.emitEvents(run, {}));
   assert.strictEqual(a, b);
 });
+
+// --- Adversarial review regressions: adapter hardening ---
+function snapOf(lines, opts) {
+  return A.latestContextSnapshot(
+    A.parseMetricsArchive(lines.join('\n')), 'test', Object.assign({}, NOW, opts || {}));
+}
+test('REGRESSION adapter does not mix null pass_id into named pass', () => {
+  const snap = snapOf([
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"a","metrics":{"z":1}}',
+    '{"timestamp_utc":"2026-12-07T08:45:00Z","channel":"b","metrics":{"z":2}}',
+    '{"channel":"c","metrics":{"z":3}}'
+  ]);
+  // Latest group is the null-pass timestamp group alone; a is not mixed in.
+  assert.strictEqual(snap.pass_id, null);
+  assert.deepStrictEqual(Object.keys(snap.channels), ['b']);
+  assert.strictEqual(snap.ungroupedRecords, 1);
+});
+test('REGRESSION adapter missing timestamps cannot hijack latest pass', () => {
+  const snap = snapOf([
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"a","metrics":{"z":1}}',
+    '{"pass_id":"p2","channel":"b","metrics":{"z":2}}',
+    '{"pass_id":"p3","timestamp_utc":"not-a-date","channel":"c","metrics":{"z":3}}'
+  ]);
+  assert.strictEqual(snap.pass_id, 'p1');
+  assert.deepStrictEqual(Object.keys(snap.channels), ['a']);
+});
+test('REGRESSION adapter future-dated records cannot hijack snapshot', () => {
+  const snap = snapOf([
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"a","metrics":{"z":1}}',
+    '{"pass_id":"future","timestamp_utc":"2027-01-01T00:00:00Z","channel":"b","metrics":{"z":9}}'
+  ]);
+  assert.strictEqual(snap.pass_id, 'p1');
+  assert.strictEqual(snap.futureDatedRecords, 1);
+  assert.ok(!snap.channels.b);
+});
+test('REGRESSION adapter duplicate channel flagged, last wins', () => {
+  const snap = snapOf([
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"a","metrics":{"z":1}}',
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"a","metrics":{"z":5}}'
+  ]);
+  assert.strictEqual(snap.channels.a.signal, 5);
+  assert.strictEqual(snap.channels.a.duplicate, true);
+  assert.strictEqual(snap.channels.a.duplicateCount, 2);
+  assert.deepStrictEqual(snap.duplicateChannels, ['a']);
+});
+test('REGRESSION adapter rejects __proto__ channel, no prototype pollution', () => {
+  const parsed = A.parseMetricsArchive(
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"__proto__","metrics":{"z":1}}\n' +
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"constructor","metrics":{"z":1}}');
+  assert.strictEqual(parsed.records.length, 0);
+  assert.strictEqual(parsed.malformedLines, 2);
+  assert.strictEqual({}.polluted, undefined);
+});
+test('REGRESSION adapter metricKeys is a true whitelist', () => {
+  const parsed = A.parseMetricsArchive(
+    '{"pass_id":"p1","timestamp_utc":"2026-12-07T08:40:00Z","channel":"a","metrics":{"z":1,"secret_note":"x","now_playing":"y","custom_metric":3}}');
+  assert.deepStrictEqual(parsed.records[0].metricKeys, ['z']);
+  assert.ok(!JSON.stringify(parsed).includes('secret_note'));
+});
+test('REGRESSION adapter stale channels are missing', () => {
+  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture', NOW);
+  assert.strictEqual(snap.channels.tomsk_schumann.stale, true);
+  assert.strictEqual(snap.channels.tomsk_schumann.missing, true);
+});
+test('REGRESSION adapter fixture synthetic labeling preserved', () => {
+  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture', NOW);
+  assert.strictEqual(snap.syntheticFixture, true);
+  Object.values(snap.channels).forEach(ch => {
+    assert.strictEqual(ch.fixture, true);
+    assert.strictEqual(ch.synthetic, true);
+  });
+  const reg = A.gateRegistryFromSnapshot(snap);
+  Object.values(reg).forEach(e => assert.strictEqual(e.syntheticFixture, true));
+});
+test('REGRESSION adapter torn line with trailing newline counted torn', () => {
+  const parsed = A.parseMetricsArchive(fixtureText + '{"pass_id":"x","chan\n');
+  assert.strictEqual(parsed.tornLines, 1);
+  assert.strictEqual(parsed.malformedLines, 0);
+  const mid = A.parseMetricsArchive('{"bad\n' + fixtureText);
+  assert.strictEqual(mid.malformedLines, 1);
+  assert.strictEqual(mid.tornLines, 0);
+});
+test('REGRESSION adapter tailBytes validation', () => {
+  assert.strictEqual(A.validateTailBytes(262144), 262144);
+  [0, -1, 1.5, NaN, Infinity, 17 * 1024 * 1024, 'big'].forEach(v => {
+    assert.throws(() => A.validateTailBytes(v), /tailBytes/);
+  });
+});
+test('REGRESSION ARS registry connects to core gate enforcement', () => {
+  const snap = A.latestContextSnapshot(A.parseMetricsArchive(fixtureText), 'fixture', NOW);
+  const reg = A.gateRegistryFromSnapshot(snap);
+  const id = Object.keys(reg)[0];
+  assert.throws(() => A.assertDrivingEligible(reg, id), /may not drive/);
+  assert.throws(() => C.createDriver('threshold_live', { channelId: id, registry: reg }), /may not drive/);
+  assert.throws(() => C.assertDrivingEligible(id, reg), /may not drive/);
+  const shadow = A.shadowSampleFromSnapshot(snap, 0);
+  const live = C.createLiveDriver('synthetic_guest');
+  assert.throws(() => C.runStream(live, [shadow], { live: true }), /provenance mismatch/);
+});
+
+// --- Adversarial review regressions: fingerprint events ---
+test('REGRESSION first fingerprint event contains no future aggregates', () => {
+  const run = C.runFirstSession('fp-leak', 'guest', {});
+  const events = F.emitEvents(run, {});
+  const first = events[0];
+  const text = JSON.stringify(first.features);
+  assert.ok(!text.includes('composite'), text);
+  assert.ok(!('center_entered' in first.features.walker));
+  assert.ok(!('empty_circle' in first.features.walker));
+  assert.ok(!('faced_heart' in first.features.walker));
+  assert.strictEqual(first.features.walker.center_entered_so_far, false);
+  const summary = events[events.length - 1];
+  assert.strictEqual(summary.event_kind, 'session_trail_summary');
+  assert.ok(summary.features.end_of_session_aggregates.composite > 0);
+  assert.ok(first.raw_hashes[0].startsWith('sha256:'));
+  assert.notStrictEqual(first.raw_hashes[0], summary.raw_hashes[0]);
+});
+test('REGRESSION fingerprint IDs unique across guest/noise same seed', () => {
+  const g = F.emitEvents(C.runFirstSession('same-seed', 'guest', {}), {});
+  const n = F.emitEvents(C.runFirstSession('same-seed', 'noise', {}), {});
+  assert.notStrictEqual(g[0].session_id, n[0].session_id);
+  const ids = g.concat(n).map(e => e.event_id);
+  assert.strictEqual(new Set(ids).size, ids.length);
+  assert.ok(g[0].session_id.includes('guest'));
+  assert.ok(n[0].session_id.includes('noise'));
+});
+test('REGRESSION fingerprint provenance: phase, stimulus, channel, latency', () => {
+  const run = C.runFirstSession('fp-prov', 'guest', { watcherMode: 'skit_live' });
+  const events = F.emitEvents(run, {});
+  events.forEach(ev => {
+    assert.strictEqual(ev.driver.channel_id, 'synthetic_guest');
+    assert.strictEqual(ev.stimulus.primary_channel, 'synthetic_guest');
+    assert.strictEqual(ev.stimulus.watcher, 'skit_live');
+    assert.strictEqual(ev.synthetic, true);
+    assert.strictEqual(ev.shadow, false);
+    assert.ok(ev.features.latency_ticks >= 0);
+    assert.strictEqual(ev.features.latency_uncertainty_ticks, 1);
+    assert.ok(Array.isArray(ev.features.walker.junction_choice_sequence));
+    assert.ok(ev.raw_pointers[0].tick_range[1] === ev.timestamps.tick);
+  });
+  const center = events.find(e => e.event_kind === 'center_entry');
+  assert.ok(center);
+  assert.ok(['free_wandering', 'open_heart_invitation'].includes(center.stimulus.phase));
+});
+test('REGRESSION fingerprint context whitelist drops unlisted keys', () => {
+  const run = C.runFirstSession('fp-ctx', 'guest', {});
+  const dirty = { source: 'fixture', pass_id: 'p', timestamp_utc: '2026-12-07T08:45:00Z',
+    channelCount: 1, syntheticFixture: true, secret: 'drop-me',
+    channels: { a: { signal: 1, signalKey: 'z', missing: false, now_playing: 'drop', evil: 1 },
+                '__proto__': { signal: 9 } } };
+  const events = F.emitEvents(run, { arsContext: dirty });
+  const text = JSON.stringify(events[0].context);
+  assert.ok(!text.includes('drop-me') && !text.includes('now_playing') && !text.includes('evil'));
+  assert.strictEqual(events[0].context.channels.a.signal, 1);
+  assert.strictEqual(events[0].context.syntheticFixture, true);
+});
+
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + (passed + failed) + ' total');
 process.exit(failed ? 1 : 0);

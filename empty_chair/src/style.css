@@ -36,3 +36,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 #phase { font-size: 16px; color: #ffd98a; min-height: 22px; }
 label { font-size: 13px; color: #b8b2a0; display: flex; align-items: center; gap: 6px; }
 input[type="checkbox"] { width: 22px; height: 22px; }
+
+input[type="text"] {
+  min-height: 48px; padding: 10px; font-size: 15px; border-radius: 10px;
+  border: 1px solid #4a5563; background: #232c36; color: #f2eee2;
+}
+button[hidden] { display: none; }

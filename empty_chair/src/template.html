@@ -13,7 +13,7 @@
 <p class="sub">Staged local prototype. Synthetic input only. No live sensors, no transmission, no contact claims.</p>
 <div>
   <span class="badge">SYNTHETIC DATA</span>
-  <span class="badge">AIR-GAPPED</span>
+  <span class="badge">NO NETWORK CALLS</span>
   <span class="badge">DESIGN PROTOTYPE</span>
 </div>
 <div class="sig" id="signature"></div>
@@ -25,6 +25,7 @@
   <button id="btnCompare">Run comparison (guest / noise / sham / null / ghosts)</button>
   <button id="btnPlay">Pause</button>
   <button id="btnReset">Reset</button>
+  <button id="btnReveal" hidden>Reveal sealed result</button>
 </div>
 <div class="controls">
   <label>Watcher
@@ -34,11 +35,16 @@
       <option value="nobody_sealed">Nobody, sealed review</option>
     </select>
   </label>
+  <label>Seed <input type="text" id="seed" value="phone-seed-1" size="14"></label>
   <label><input type="checkbox" id="wallProbe"> Wall-change probe open (east loop)</label>
 </div>
 <div class="panel">
   <h2>Scores (composite v0.1, synthetic only)</h2>
   <div id="scores">No run yet.</div>
+  <p class="legend">Composite disclosure: the composite can be farmed by goal-directed
+  wandering and a lucky rate-matched null can overlap weaker runs. Null verbs are drawn
+  independently from the synthetic guest marginal verb rates; only marginal rates match,
+  sequence does not. One session cannot carry a claim.</p>
 </div>
 <div class="panel">
   <h2>Map and gates</h2>
@@ -46,9 +52,14 @@
   <div class="legend">
     <b>Gold triangle</b> Walker. <b>Trail</b> path walked. <b>Heart</b> signature heart at center north.
     <b>Grey figure</b> second empty body, inert. <b>Open circle</b> empty place for the Walker.
+    The Walker cannot occupy the heart or second-body cells. Center has four entrances:
+    north, west, east, and south through the south entrance hall.
     Landmarks: Mirror NW, Jam NE, Plinth W, Tone Stones E, Garden SW, Structure SE.
-    Rest corner by spawn, south. Only driving-eligible channels may steer the live Walker;
-    live ARS placeholder channel is candidate status and blocked in software.
+    Rest corner by spawn, south. Only driving-eligible channels with reviewed gate
+    evidence may steer the live Walker; synthetic channels are synthetic_only, a
+    simulation exemption with zero gates earned, and the live ARS placeholder is
+    candidate status and blocked in software. Signature forms shown during phases are
+    simulated presentation labels only; nothing is transmitted.
   </div>
 </div>
 <script>

@@ -10,7 +10,7 @@ const fs = require('fs');
 const A = require('../src/ars-adapter.js');
 
 const file = process.argv[2] || require('path').join(__dirname, '..', 'fixtures', 'ars-metrics-fixture.jsonl');
-const tailBytes = Number(process.argv[3] || 262144);
+const tailBytes = A.validateTailBytes(Number(process.argv[3] || 262144));
 const fd = fs.openSync(file, 'r');
 try {
   const stat = fs.fstatSync(fd);

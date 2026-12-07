@@ -11,6 +11,8 @@
   var anim = null; // { trail, index, label, timer, playing }
   var currentWalker = C.createWalker({});
   var wallProbeOpen = false;
+  var hasRun = false;
+  var pendingReveal = null;
 
   var ZONE_COLORS = {
     mirror: '#2e3d5c', jam: '#5c3a2e', plinth: '#3d4a3a', tone: '#4a3a5c',
@@ -107,7 +109,14 @@
       if (!anim || !anim.playing) return;
       anim.index += 2;
       var t = walker.trail[Math.min(anim.index, walker.trail.length - 1)];
-      if (t && t.phase) phaseEl.textContent = label + ' | phase: ' + t.phase + ' | tick ' + t.tick;
+      if (t && t.phase) {
+        var ph = C.SESSION_PHASES.filter(function (p) { return p.id === t.phase; })[0];
+        phaseEl.textContent = label + ' | phase: ' + t.phase + ' | tick ' + t.tick +
+          (ph && ph.signatureForm
+            ? ' | signature ' + ph.signatureForm + ' (simulated presentation, no transmission)'
+            : '') +
+          (ph && !ph.drive ? ' | drive disconnected' : '');
+      }
       draw(walker, anim.index);
       if (anim.index >= walker.trail.length) stopAnim();
     }, 40);
@@ -119,32 +128,70 @@
   }
 
   function watcher() { return document.getElementById('watcher').value; }
+  function seed() {
+    var v = document.getElementById('seed').value.trim();
+    return v || 'phone-seed-1';
+  }
+  function lockWallProbe() {
+    hasRun = true;
+    document.getElementById('wallProbe').disabled = true;
+  }
+  // Nobody-sealed watcher mode: result stays sealed, nothing animates or
+  // scores on screen, until the explicit reveal action.
+  function present(label, showFn) {
+    if (watcher() === 'nobody_sealed') {
+      pendingReveal = showFn;
+      stopAnim();
+      currentWalker = C.createWalker({ wallProbeOpen: wallProbeOpen });
+      draw(currentWalker);
+      phaseEl.textContent = label + ' complete and sealed (nobody watching). Result hidden until reveal.';
+      scoresEl.textContent = 'Sealed. No scores shown in nobody-sealed mode.';
+      document.getElementById('btnReveal').hidden = false;
+      return;
+    }
+    showFn();
+  }
 
   function runSession(kind) {
     wallProbeOpen = document.getElementById('wallProbe').checked;
-    var run = C.runFirstSession('phone-seed-1', kind, { watcherMode: watcher(), wallProbeOpen: wallProbeOpen });
-    currentWalker = run.walker;
-    phaseEl.textContent = 'SYNTHETIC ' + kind + ' session | watcher: ' + watcher() +
-      ' | plan hash ' + run.session.planHash + ' | log chain ' + (run.hashChain.ok ? 'verified' : 'BROKEN');
-    scoresEl.innerHTML = scoreTable([{ name: 'SYNTHETIC ' + kind + ' first session', score: run.score }]) +
-      '<p class="legend">Afterglow steps (scored separately): ' + run.score.afterglowStepsSeparate +
-      ' | landmark zones visited: ' + run.score.landmarkZonesVisited +
-      ' | path entropy: ' + run.score.pathEntropy + '</p>';
-    animate(run.walker, 'SYNTHETIC ' + kind);
+    lockWallProbe();
+    var runSeed = seed();
+    var run = C.runFirstSession(runSeed, kind, { watcherMode: watcher(), wallProbeOpen: wallProbeOpen });
+    present('SYNTHETIC ' + kind + ' session', function () {
+      currentWalker = run.walker;
+      phaseEl.textContent = 'SYNTHETIC ' + kind + ' session | seed ' + runSeed +
+        ' | watcher: ' + watcher() +
+        ' | plan hash ' + run.session.planHash + ' | log chain ' + (run.hashChain.ok ? 'verified' : 'BROKEN');
+      scoresEl.innerHTML = scoreTable([{ name: 'SYNTHETIC ' + kind + ' first session', score: run.score }]) +
+        '<p class="legend">Primary window: free wandering + Open Heart invitation only. ' +
+        'Afterglow composite (separate): ' + run.afterglowScore.composite.toFixed(3) +
+        ' | landmark zones visited in window: ' + run.score.landmarkZonesVisited +
+        ' | path entropy: ' + run.score.pathEntropy + '</p>';
+      animate(run.walker, 'SYNTHETIC ' + kind + ' seed ' + runSeed);
+    });
   }
 
   document.getElementById('btnGuest').addEventListener('click', function () { runSession('guest'); });
   document.getElementById('btnNoise').addEventListener('click', function () { runSession('noise'); });
   document.getElementById('btnCompare').addEventListener('click', function () {
     wallProbeOpen = document.getElementById('wallProbe').checked;
-    var cmp = C.runComparison('phone-seed-1', 320, { wallProbeOpen: wallProbeOpen });
-    var rows = Object.keys(cmp.results).map(function (k) { return cmp.results[k]; });
-    scoresEl.innerHTML = scoreTable(rows) +
-      '<p class="legend">All runs synthetic. Ghosts are silent and scored counterfactually. ' +
-      'Sham twin walks permuted guest input.</p>';
-    currentWalker = cmp.results.live_guest.walker;
-    phaseEl.textContent = 'Comparison complete. Animating SYNTHETIC guest trail.';
-    animate(currentWalker, 'SYNTHETIC guest comparison');
+    lockWallProbe();
+    var runSeed = seed();
+    var cmp = C.runComparison(runSeed, 320, { wallProbeOpen: wallProbeOpen });
+    present('Comparison', function () {
+      var rows = Object.keys(cmp.results).map(function (k) { return cmp.results[k]; });
+      scoresEl.innerHTML = scoreTable(rows) +
+        '<p class="legend">Seed ' + runSeed + '. All runs synthetic. Ghosts are silent and scored ' +
+        'counterfactually. Sham twin walks permuted guest input. Null is rate-matched in ' +
+        'marginal verb rates only; a lucky null can overlap weaker runs.</p>';
+      currentWalker = cmp.results.live_guest.walker;
+      phaseEl.textContent = 'Comparison complete, seed ' + runSeed + '. Animating SYNTHETIC guest trail.';
+      animate(currentWalker, 'SYNTHETIC guest comparison seed ' + runSeed);
+    });
+  });
+  document.getElementById('btnReveal').addEventListener('click', function () {
+    this.hidden = true;
+    if (pendingReveal) { var fn = pendingReveal; pendingReveal = null; fn(); }
   });
   document.getElementById('btnPlay').addEventListener('click', function () {
     if (!anim) return;
@@ -152,7 +199,9 @@
     this.textContent = anim.playing ? 'Pause' : 'Play';
   });
   document.getElementById('btnReset').addEventListener('click', function () {
-    stopAnim(); anim = null;
+    stopAnim(); anim = null; pendingReveal = null; hasRun = false;
+    document.getElementById('btnReveal').hidden = true;
+    document.getElementById('wallProbe').disabled = false;
     wallProbeOpen = document.getElementById('wallProbe').checked;
     currentWalker = C.createWalker({ wallProbeOpen: wallProbeOpen });
     phaseEl.textContent = 'Reset. Walker at spawn, still. Stillness is baseline.';
@@ -160,7 +209,14 @@
     draw(currentWalker);
   });
   document.getElementById('wallProbe').addEventListener('change', function () {
+    if (hasRun) {
+      // Never redraw a completed run in a different world.
+      this.checked = wallProbeOpen;
+      phaseEl.textContent = 'Wall probe locked after a run. Reset before changing the world.';
+      return;
+    }
     wallProbeOpen = this.checked;
+    currentWalker = C.createWalker({ wallProbeOpen: wallProbeOpen });
     draw(currentWalker);
     renderMapInfo();
   });
@@ -169,9 +225,13 @@
     var s = C.mapStats(wallProbeOpen);
     document.getElementById('mapinfo').innerHTML =
       'Measured map: ' + s.width + 'x' + s.height + ', ' + s.floorCells + ' floor cells, ' +
-      s.reachableCells + ' reachable, ' + s.corridorJunctions + ' corridor junctions, ' +
-      s.landmarkDeadEndZones + ' landmark dead-end zones, ' + s.contractedLoops +
-      ' contracted loops, spawn to center ' + s.spawnToCenterSteps + ' steps. ' +
+      s.walkableCells + ' walkable, ' + s.reachableCells + ' reachable, ' +
+      s.corridorJunctions + ' corridor junctions, ' +
+      s.landmarkDeadEndZones + ' measured landmark dead-end zones, ' + s.contractedLoops +
+      ' contracted loops, center entrances ' +
+      s.centerEntrances.map(function (e) { return e.side; }).join('/') +
+      ', spawn to center ' + s.spawnToCenterSteps + ' steps, spawn to empty circle ' +
+      s.spawnToEmptyCircleSteps + ' steps. ' +
       'Wall probe ' + (wallProbeOpen ? 'open' : 'closed') + '.';
   }
   renderMapInfo();

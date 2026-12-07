@@ -1,9 +1,14 @@
 # Empty Chair Release Packet
 
-Prepared for Skit's named approval. Nothing in this packet has been merged,
-pushed, published, sent, or transmitted. Each outward step below needs its
-own explicit approval naming that step and target. A general "go" is not
-treated as approval for all of them.
+Status update: on Skit's named approval the branch
+`empty-chair-labyrinth-v0.1` was pushed to the ARS repo (commit 15c22fe,
+16 text files under `empty_chair/`, screenshot PNG omitted as binary) and
+draft PR #3 was opened on KEEL's pick when Skit delegated the choice.
+Nothing has been merged into ARS main, published, sent, or transmitted.
+Each remaining outward step below still needs its own explicit approval
+naming that step and target. A general "go" is not treated as approval
+for all of them. The adversarial-review fix pass (70 tests, all passing)
+is staged locally for a branch update push by the parent agent.
 
 ## What exists, staged locally
 
@@ -17,33 +22,34 @@ treated as approval for all of them.
   driving-eligible), fingerprint-event emission compatible with
   entity-fingerprinting-spec.md v0.1, integration tests.
 
-## Proposed merge target (needs approval)
+## Merge target (needs approval)
 
-Option A, recommended first: keep Empty Chair as its own staged project and
-merge nothing into ARS yet. The adapter reads ARS files read-only, so no
-merge is required for local use.
+Option B was taken for the branch: Empty Chair lives at `empty_chair/` in
+the ARS repo on branch `empty-chair-labyrinth-v0.1`, with draft PR #3
+against `main`. Merging that PR into `main` still needs Skit's named
+approval after review. Local ARS checkout `~/workspace/ars/repo` has
+pre-existing modified and untracked files (journal, transient registry,
+metrics archive, caches) and unpushed local commits; the branch was
+created from remote main and none of that rode along. Risk: merging into
+a dirty live tree can collide with active collector writes. Mitigation:
+review the PR diff file by file, never commit data files.
 
-Option B: merge into the ARS repo as a new folder, proposed path
-`empty_chair/` at repo root, on a new branch named
-`empty-chair-labyrinth-v0.1`, then merge that branch into `main` only after
-review. Local ARS checkout inspected read-only: `~/workspace/ars/repo`,
-branch `main`, with pre-existing modified and untracked files (journal,
-transient registry, metrics archive, caches). Risk: merging into a dirty
-live tree can collide with active collector writes. Mitigation: branch
-first, never commit data files, review diff file by file.
+Option A remains available: keep Empty Chair staged on the branch and
+merge nothing into ARS main yet. The adapter reads ARS files read-only,
+so no merge is required for local use.
 
-Option C: new standalone repository for Empty Chair, keeping ARS untouched.
-Cleanest separation, more repos to maintain.
+Option C: new standalone repository for Empty Chair, keeping ARS main
+untouched. Cleanest separation, more repos to maintain.
 
-## Proposed push target (needs approval)
+## Push target (branch push done; updates need approval)
 
-If Option B or C is approved, proposed push target is the existing ARS
-remote `origin` at `https://github.com/ProjectXandria/aetheric-resonance-surveyor.git`,
-branch `empty-chair-labyrinth-v0.1` first, not direct to `main`.
-Pushing publishes code history to GitHub. Risks: public visibility of the
-design, signature, and session protocol; canary patterns must never be
-pushed; data files, ledgers, and caches must be excluded by an explicit
-file list, not by hope. No push has been made.
+Branch push done: existing ARS remote `origin` at
+`https://github.com/ProjectXandria/aetheric-resonance-surveyor.git`,
+branch `empty-chair-labyrinth-v0.1`, not direct to `main`. Pushing
+publishes code history to GitHub: public visibility of the design,
+signature, and session protocol. Canary patterns must never be pushed;
+data files, ledgers, and caches are excluded by an explicit file list,
+not by hope. Further branch update pushes need Skit's named approval.
 
 ## Publish destination options (needs approval)
 
@@ -84,6 +90,6 @@ and is not part of this packet.
 
 ## Approval checklist for Skit
 
-Name each step you approve, for example: "merge Option B branch only",
-"push branch only", "publish itch draft unlisted", "local room rendering
-only, no RF". Unnamed steps stay closed.
+Name each step you approve, for example: "merge PR #3 into main",
+"push the branch update", "publish itch draft unlisted", "local room
+rendering only, no RF". Unnamed steps stay closed.
